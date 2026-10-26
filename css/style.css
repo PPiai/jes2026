@@ -11,6 +11,8 @@
    1. TOKENS
    ===================================================== */
 :root {
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
   --jes-vermelho: #E30613;
   --jes-vermelho-escuro: #B8040F;
   --jes-vermelho-profundo: #7A020A;
@@ -1618,7 +1620,7 @@ input[type="number"] {
   position: fixed;
   z-index: 900;
   left: 50%;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(20px + var(--safe-bottom));
   transform: translateX(-50%);
   display: grid;
   gap: 8px;
@@ -5421,7 +5423,7 @@ details.grupo-partidas[open] > summary::after {
     height: auto;
     flex-direction: row;
     gap: 2px;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    padding: 6px 8px calc(6px + var(--safe-bottom));
     border-right: 0;
     border-top: 1px solid var(--linha);
     background: var(--header-bg);
@@ -5455,11 +5457,11 @@ details.grupo-partidas[open] > summary::after {
   }
 
   .adm-main {
-    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    padding-bottom: calc(96px + var(--safe-bottom));
   }
 
   .fluxo {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: calc(76px + var(--safe-bottom));
   }
 
   .adm-top__turno,
@@ -5524,7 +5526,7 @@ details.grupo-partidas[open] > summary::after {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 0;
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    padding: 6px 6px calc(6px + var(--safe-bottom));
     background: var(--header-bg);
     -webkit-backdrop-filter: saturate(1.5) blur(14px);
     backdrop-filter: saturate(1.5) blur(14px);
@@ -5565,11 +5567,11 @@ details.grupo-partidas[open] > summary::after {
   }
 
   body:not(.admin):not(.login-page) {
-    padding-bottom: calc(var(--nav-mobile-h) + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--nav-mobile-h) + var(--safe-bottom));
   }
 
   body:not(.login-page) .toasts {
-    bottom: calc(var(--nav-mobile-h) + 16px + env(safe-area-inset-bottom));
+    bottom: calc(var(--nav-mobile-h) + 16px + var(--safe-bottom));
   }
 
   .hero__inner {
@@ -5946,4 +5948,442 @@ details.grupo-partidas[open] > summary::after {
   .boot__sombra {
     display: none;
   }
+}
+
+
+/* =====================================================
+   9. AVISOS DISCRETOS DE LANCES + CONTROLE DE SOM
+   Substituem o banner em tela cheia no site público
+   ===================================================== */
+.lance-avisos {
+  position: fixed;
+  z-index: 850;
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.lance-avisos--palco {
+  top: calc(var(--header-h) + 12px);
+  right: 16px;
+  width: min(340px, calc(100% - 32px));
+}
+
+.lance-avisos--leve {
+  bottom: calc(18px + var(--safe-bottom));
+  right: 16px;
+  width: min(300px, calc(100% - 32px));
+}
+
+.lance-aviso {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--raio-md);
+  border: 1px solid var(--linha);
+  border-left: 4px solid var(--acento);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra-2);
+  animation: lance-aviso-entrar .32s var(--ease-out) both;
+}
+
+.lance-aviso.is-atualizado {
+  animation: lance-aviso-atualizar .32s var(--ease-out) both;
+}
+
+.lance-aviso.is-saindo {
+  animation: lance-aviso-sair .26s var(--ease-in) forwards;
+}
+
+@keyframes lance-aviso-entrar {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes lance-aviso-atualizar {
+  from { opacity: .55; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes lance-aviso-sair {
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
+.lance-avisos--leve .lance-aviso {
+  padding: 8px 10px;
+  gap: 8px;
+  box-shadow: var(--sombra-1);
+}
+
+.lance-avisos--leve .lance-aviso {
+  animation-name: lance-aviso-entrar-baixo;
+}
+
+.lance-avisos--leve .lance-aviso.is-atualizado { animation-name: lance-aviso-atualizar; }
+.lance-avisos--leve .lance-aviso.is-saindo { animation-name: lance-aviso-sair-baixo; }
+
+@keyframes lance-aviso-entrar-baixo {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes lance-aviso-sair-baixo {
+  to { opacity: 0; transform: translateY(6px); }
+}
+
+.lance-aviso__ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--acento-suave);
+  color: var(--acento-texto);
+}
+
+.lance-aviso__ico .ico {
+  width: 17px;
+  height: 17px;
+}
+
+.lance-avisos--leve .lance-aviso__ico {
+  width: 24px;
+  height: 24px;
+}
+
+.lance-avisos--leve .lance-aviso__ico .ico {
+  width: 14px;
+  height: 14px;
+}
+
+.lance-aviso__texto {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.lance-aviso__texto b {
+  font: 800 italic 1rem/1.1 var(--fonte-display);
+  text-transform: uppercase;
+  letter-spacing: .01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lance-aviso__texto small {
+  font: 600 .78rem/1.25 var(--fonte-texto);
+  color: var(--suave);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lance-avisos--leve .lance-aviso__texto b {
+  font-size: .9rem;
+}
+
+.lance-avisos--leve .lance-aviso__texto small {
+  font-size: .72rem;
+}
+
+.lance-aviso__acao {
+  flex: none;
+  border: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--acento-suave);
+  color: var(--acento-texto);
+  font: 800 .7rem/1 var(--fonte-texto);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  cursor: pointer;
+}
+
+.lance-aviso--amarelo { border-left-color: var(--amarelo-cartao); }
+.lance-aviso--amarelo .lance-aviso__ico { background: rgba(250, 204, 21, .22); color: inherit; }
+.lance-aviso--fim,
+.lance-aviso--pausa,
+.lance-aviso--exclusao { border-left-color: var(--tinta); }
+.lance-aviso--valores { border-left-color: var(--acento); }
+
+@media (max-width: 860px) {
+  .lance-avisos--palco {
+    top: calc(var(--header-h) + 8px);
+    right: 12px;
+    width: calc(100% - 24px);
+  }
+
+  .lance-avisos--leve {
+    right: 12px;
+    width: calc(100% - 24px);
+    bottom: calc(var(--nav-mobile-h) + 14px + var(--safe-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lance-aviso,
+  .lance-aviso.is-atualizado,
+  .lance-avisos--leve .lance-aviso {
+    animation: none;
+  }
+}
+
+/* Controle de som no cabeçalho público */
+.som-ctrl {
+  position: relative;
+}
+
+.som-btn.is-ligado {
+  color: var(--acento-texto);
+}
+
+.som-pop {
+  position: absolute;
+  z-index: 700;
+  top: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  gap: 12px;
+  width: 256px;
+  padding: 14px;
+  border-radius: var(--raio-md);
+  border: 1px solid var(--linha);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra-3);
+}
+
+.som-pop[hidden] {
+  display: none;
+}
+
+.som-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: 600 .9rem/1.2 var(--fonte-texto);
+}
+
+.som-linha input[type="range"] {
+  width: 120px;
+  accent-color: var(--acento);
+}
+
+.som-switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: var(--raio-pill);
+  background: var(--linha-forte);
+  cursor: pointer;
+  transition: background-color .2s;
+}
+
+.som-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  transition: transform .2s var(--ease-out);
+}
+
+.som-pop input.som-switch {
+  width: 40px;
+  min-width: 40px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.som-switch:checked {
+  background: var(--acento);
+}
+
+.som-switch:checked::after {
+  transform: translateX(16px);
+}
+
+.som-switch:focus-visible,
+.som-linha input[type="range"]:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .som-ctrl { position: static; }
+  .som-pop {
+    top: calc(var(--header-h) + 8px);
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+}
+
+/* Classificação: detalhe do total quando os Valores Olímpicos foram liberados */
+.ranking-pts small {
+  display: block;
+  margin-top: 2px;
+  font: 700 .62rem/1.1 var(--fonte-texto);
+  letter-spacing: .02em;
+  color: var(--suave);
+  white-space: nowrap;
+}
+
+.ranking-pts small.is-negativo {
+  color: var(--acento-texto);
+}
+
+/* Painel: Valores Olímpicos */
+.valores-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--raio-pill);
+  background: var(--superficie-2);
+  color: var(--suave);
+  font: 800 .72rem/1 var(--fonte-texto);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.valores-status.is-publicado {
+  background: var(--acento-suave);
+  color: var(--acento-texto);
+}
+
+.valores-aviso {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: var(--raio-md);
+  border: 1px dashed var(--linha-forte);
+  color: var(--suave);
+  font-size: .9rem;
+}
+
+.detalhe-pontos__item b.is-negativo {
+  color: var(--acento-texto);
+}
+
+.view-head__acoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+
+/* =====================================================
+   10. CRÉDITOS DO PROJETO (rodapé de todas as telas)
+   ===================================================== */
+.site-footer__creditos {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--linha);
+}
+
+.creditos {
+  display: flex;
+  align-items: center;
+  gap: 18px 28px;
+  flex-wrap: wrap;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.creditos__logos {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+/* fundo claro fixo: qualquer versão da logo (colorida ou escura) fica legível nos dois turnos */
+.creditos__logo {
+  display: grid;
+  place-items: center;
+  min-width: 78px;
+  height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--raio-md);
+  background: #fff;
+  border: 1px solid var(--linha);
+}
+
+.creditos__logo img {
+  display: block;
+  height: 30px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+}
+
+.creditos__logo-texto {
+  font: 900 italic 1.15rem/1 var(--fonte-display);
+  letter-spacing: .04em;
+  color: #11141A;
+}
+
+.creditos__texto {
+  flex: 1;
+  min-width: min(100%, 280px);
+}
+
+.creditos__texto p {
+  margin: 0;
+}
+
+.creditos__texto b {
+  color: var(--tinta);
+}
+
+.creditos__ano {
+  margin-top: 4px;
+  font-size: .72rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.site-footer--painel {
+  margin-top: 36px;
+  padding: 18px 0 8px;
+}
+
+.creditos--login {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--linha);
+  font-size: .74rem;
+}
+
+.creditos--login .creditos__logo {
+  min-width: 64px;
+  height: 38px;
+}
+
+.creditos--login .creditos__logo img {
+  height: 24px;
+}
+
+.login__form-acoes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
