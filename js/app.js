@@ -407,7 +407,7 @@ var PERFIS = {
     pontuacoes: [{ valor: 1, rotulo: 'Gol', curto: '+1', titulo: 'GOOOL!' }]
   },
   basquete: {
-    tipo: 'basquete', nome: 'Basquete — 1, 2 e 3 pontos', periodos: 4, cronometro: true,
+    tipo: 'basquete', nome: 'Basquete — 1, 2 e 3 pontos', periodos: 2, cronometro: true,
     pontuacoes: [
       { valor: 1, rotulo: 'Lance livre', curto: '+1', titulo: 'LANCE LIVRE' },
       { valor: 2, rotulo: 'Cesta de 2', curto: '+2', titulo: 'CESTA!' },
@@ -416,7 +416,7 @@ var PERFIS = {
   },
   volei: {
     tipo: 'sets', nome: 'Sets — vôlei', cronometro: false,
-    setsParaVencer: 2, pontosSet: 25, pontosTiebreak: 15,
+    setsParaVencer: 2, pontosSet: 15, pontosTiebreak: 15,
     pontuacoes: [{ valor: 1, rotulo: 'Ponto', curto: '+1', titulo: 'PONTO!' }]
   },
   mesa: {
