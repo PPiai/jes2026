@@ -8,7 +8,7 @@
   <meta name="description" content="Classificação geral e por modalidade das equipes dos Jogos Estudantis SESI 2026.">
   <meta name="theme-color" content="#FFFFFF">
   <link rel="icon" type="image/png" href="img/logo-128.png">
-  <script>(function(){var t;try{t=localStorage.getItem('jes2026_categoria')}catch(e){}if(t!=='manha'&&t!=='tarde'){t=new Date().getHours()<12?'manha':'tarde'}document.documentElement.setAttribute('data-turno',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='tarde'?'#0B0C0F':'#FFFFFF')})();</script>
+  <script>(function(){var t;try{t=localStorage.getItem('jes2026_categoria')}catch(e){}if(t!=='manha'&&t!=='tarde'&&t!=='fund'){t=new Date(Date.now()-10800000).getUTCHours()<12?'manha':'tarde'}document.documentElement.setAttribute('data-turno',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',({manha:'#FFFFFF',tarde:'#0B0C0F',fund:'#B8040F'})[t])})();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
@@ -42,6 +42,7 @@
         <div class="turno-switch" role="radiogroup" aria-label="Turno">
           <button type="button" class="turno-switch__opt" role="radio" data-turno-opcao="manha" aria-checked="false" title="Manhã · 7º e 8º anos"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v2.5M12 20v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M1.5 12H4M20 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg><span>Manhã</span></button>
           <button type="button" class="turno-switch__opt" role="radio" data-turno-opcao="tarde" aria-checked="false" title="Tarde · 9º ano ao 3º ano EM"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg><span>Tarde</span></button>
+          <button type="button" class="turno-switch__opt" role="radio" data-turno-opcao="fund" aria-checked="false" title="5º e 6º anos · estudam de manhã"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/></svg><span>5º e 6º</span></button>
         </div>
         <a href="login.html" class="icon-btn" title="Área do organizador" aria-label="Área do organizador"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.2 4-6.5 8-6.5s7.2 2.3 8 6.5"/></svg></a>
       </div>
@@ -50,13 +51,15 @@
 
   <main id="conteudo">
     <section class="wrap page-head">
-      <span class="kicker">Turno da&nbsp;<span data-turno-nome>Manhã</span>&nbsp;· <span data-turno-descricao>7º e 8º anos</span></span>
+      <span class="kicker"><span data-turno-titulo>Turno da Manhã</span>&nbsp;· <span data-turno-descricao>7º e 8º anos</span></span>
       <h1>Classificação <em>geral</em></h1>
-      <p>Pontuação das equipes no JES. Escolha uma modalidade para ver o desempenho em cada esporte.</p>
+      <p>Pontuação das equipes no JES. Escolha uma modalidade para ver o desempenho em cada esporte ou abra os <b>Valores Olímpicos</b> para ver o histórico de acréscimos, penalidades e o regulamento.</p>
     </section>
 
     <section class="wrap">
       <div class="abas" id="ranking-tabs" role="tablist" aria-label="Modalidade"></div>
+      <div id="valores-view" hidden></div>
+      <div id="ranking-view">
       <div id="podio" class="podio" aria-label="Pódio"></div>
       <div class="painel ranking-tabela">
         <div class="ranking-head" aria-hidden="true"><span>Pos</span><span>Equipe</span><span title="Jogos">J</span><span title="Vitórias">V</span><span title="Empates">E</span><span title="Derrotas">D</span><span>Pts</span><span>Forma</span></div>
@@ -67,18 +70,21 @@
         </div>
       </div>
       <p class="nota">Pontos lançados pela organização. Em cada modalidade contam os pontos ligados a jogos daquele esporte; J/V/E/D consideram as partidas encerradas (no vôlei, vence quem leva mais sets).</p>
-      <p class="nota" id="nota-valores" hidden><b>Valores Olímpicos</b> (trabalho em equipe, respeito, fair play e outros critérios definidos pela organização) já estão somados ao total da classificação geral: o detalhe aparece embaixo de cada pontuação (jogos + valores).</p>
+      <p class="nota" id="nota-valores" hidden><b>Valores Olímpicos</b> (trabalho em equipe, respeito, fair play e outros critérios definidos pela organização) já estão somados ao total da classificação geral: o detalhe aparece embaixo de cada pontuação (jogos + valores). <a href="#" data-abrir-valores>Ver histórico e regulamento</a></p>
+      </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="wrap site-footer__inner">
       <div class="site-footer__marca"><img src="img/logo-128.png" alt="" width="34" height="34"><div><strong>JES 2026</strong><span>Jogos Estudantis SESI</span></div></div>
-      <span>Turno da <b data-turno-nome>Manhã</b> · <span data-turno-descricao>7º e 8º anos</span></span>
+      <span><b data-turno-titulo>Turno da Manhã</b> · <span data-turno-descricao>7º e 8º anos</span></span>
     </div>
   </footer>
 
+  <script src="js/hora.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/valores-regulamento.js"></script>
   <script src="js/som-ui.js"></script>
   <script src="js/creditos.js"></script>
   

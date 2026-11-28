@@ -8,12 +8,13 @@
   <meta name="description" content="Placar ao vivo, lance a lance, tabela e classificação dos Jogos Estudantis SESI 2026.">
   <meta name="theme-color" content="#FFFFFF">
   <link rel="icon" type="image/png" href="img/logo-128.png">
-  <script>(function(){var t;try{t=localStorage.getItem('jes2026_categoria')}catch(e){}if(t!=='manha'&&t!=='tarde'){t=new Date().getHours()<12?'manha':'tarde'}document.documentElement.setAttribute('data-turno',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='tarde'?'#0B0C0F':'#FFFFFF')})();</script>
+  <script>(function(){var t;try{t=localStorage.getItem('jes2026_categoria')}catch(e){}if(t!=='manha'&&t!=='tarde'&&t!=='fund'){t=new Date(Date.now()-10800000).getUTCHours()<12?'manha':'tarde'}document.documentElement.setAttribute('data-turno',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',({manha:'#FFFFFF',tarde:'#0B0C0F',fund:'#B8040F'})[t])})();</script>
   <style>
     /* Moldura fixa do site: só segura o som e a página aberta dentro dela.
        Como ela nunca recarrega, a música não para ao trocar de tela. */
     html, body { margin: 0; height: 100%; overflow: hidden; background: #FFFFFF; }
     html[data-turno="tarde"], html[data-turno="tarde"] body { background: #0B0C0F; }
+    html[data-turno="fund"], html[data-turno="fund"] body { background: #B8040F; }
     #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
     #sonda-seguranca { position: fixed; left: 0; bottom: 0; width: 0; height: 0; visibility: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); padding-top: env(safe-area-inset-top, 0px); }
   </style>

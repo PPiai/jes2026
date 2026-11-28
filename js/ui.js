@@ -32,7 +32,8 @@ function formatDateLong(value) {
   if (!value) return '—';
   var parts = value.split('-');
   var data = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  var hoje = new Date();
+  var ph = (window.hojeISO ? hojeISO() : '').split('-');
+  var hoje = ph.length === 3 ? new Date(Number(ph[0]), Number(ph[1]) - 1, Number(ph[2])) : new Date();
   hoje.setHours(0, 0, 0, 0);
   var dif = Math.round((data - hoje) / 86400000);
   var extenso = DIAS_SEMANA[data.getDay()] + ', ' + Number(parts[2]) + ' de ' + MESES[data.getMonth()];
@@ -147,6 +148,7 @@ var ICONES = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   sol: '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v2.5M12 20v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M1.5 12H4M20 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/>',
   lua: '<path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/>',
+  estrela: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/>',
   usuario: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.2 4-6.5 8-6.5s7.2 2.3 8 6.5"/>',
   usuarios: '<circle cx="9" cy="8" r="3.3"/><path d="M2.8 20c.5-3.6 2.8-5.7 6.2-5.7s5.7 2.1 6.2 5.7"/><path d="M15.5 4.9a3.3 3.3 0 0 1 0 6.3M17.5 14.6c2 .6 3.3 2.4 3.7 5.4"/>',
   escudo: '<path d="M12 2.5l8 3.2v5.8c0 5-3.4 9-8 10.5-4.6-1.5-8-5.5-8-10.5V5.7l8-3.2z"/>',
@@ -364,12 +366,13 @@ function trocarTurno(cat) {
   wipe.className = 'theme-wipe theme-wipe--' + cat;
   wipe.setAttribute('aria-hidden', 'true');
   wipe.innerHTML = '<div class="theme-wipe__faixas"><i></i><i></i><i></i></div>' +
-    '<div class="theme-wipe__conteudo">' + icone(cat === 'manha' ? 'sol' : 'lua', 'theme-wipe__ico') +
-    '<strong>Turno da ' + escapeHtml(turno.nome) + '</strong><small>' + escapeHtml(turno.descricao) + '</small></div>';
+    '<div class="theme-wipe__conteudo">' + icone(cat === 'manha' ? 'sol' : cat === 'tarde' ? 'lua' : 'estrela', 'theme-wipe__ico') +
+    '<strong>' + escapeHtml(turno.titulo) + '</strong><small>' + escapeHtml(turno.descricao) + '</small></div>';
   document.body.appendChild(wipe);
-  /* A faixa cobre a tela entre 42% e 58% da animação (1,3s): o tema troca escondido */
-  setTimeout(function () { setCategoria(cat); }, 620);
-  setTimeout(function () { wipe.remove(); }, 1400);
+  /* Animação de 4,2s: a faixa entra (0–24%), a tela fica coberta (24–76%, ~2,2s) com o nome da
+     competição legível por ~1,8s, e só então sai (76–100%). O tema troca no meio, escondido. */
+  setTimeout(function () { setCategoria(cat); }, 2100);
+  setTimeout(function () { wipe.remove(); }, 4300);
 }
 
 function atualizarIndicadoresTurno() {
@@ -382,6 +385,7 @@ function atualizarIndicadoresTurno() {
     btn.classList.toggle('is-ativo', ativo);
   });
   document.querySelectorAll('[data-turno-nome]').forEach(function (el) { el.textContent = turno.nome; });
+  document.querySelectorAll('[data-turno-titulo]').forEach(function (el) { el.textContent = turno.titulo; });
   document.querySelectorAll('[data-turno-descricao]').forEach(function (el) { el.textContent = turno.descricao; });
 }
 
@@ -900,7 +904,7 @@ function criarObservadorPartidas(aoAcontecer) {
     jogos.forEach(function (j) { atual[j.id] = foto(j); });
 
     if (base && liberado && sync.servidor) {
-      var agora = Date.now();
+      var agora = window.JESHora ? window.JESHora.agora() : Date.now();
       jogos.forEach(function (jogo) {
         var antes = base[jogo.id];
         if (!antes) return;

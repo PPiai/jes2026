@@ -13,12 +13,21 @@ import {
 const SESSION_KEY = 'jes2026_session';
 const CATEGORIA_KEY = 'jes2026_categoria';
 
-var CATEGORIAS = ['manha', 'tarde'];
+var CATEGORIAS = ['manha', 'tarde', 'fund'];
 
-/* ---- Turnos: cada período tem suas séries e seu tema visual ---- */
+/* ---- Competições: cada uma tem suas séries, seu tema visual e sua própria classificação ----
+   "manha" e "tarde" são turnos; "fund" é a competição dos 5º e 6º anos (estudam de manhã, mas
+   disputam separado dos 7º e 8º). Textos prontos para frases:
+     titulo   → "Turno da Manhã" / "Categoria 5º e 6º anos"
+     deTurno  → "do turno da manhã" / "da categoria dos 5º e 6º anos"
+     noTurno  → "no turno da manhã" / "na categoria dos 5º e 6º anos" */
 var TURNOS = {
-  manha: { id: 'manha', nome: 'Manhã', descricao: '7º e 8º anos', series: ['7º ano', '8º ano'], corTema: '#FFFFFF' },
-  tarde: { id: 'tarde', nome: 'Tarde', descricao: '9º ano ao 3º ano EM', series: ['9º ano', '1º ano EM', '2º ano EM', '3º ano EM'], corTema: '#0B0C0F' }
+  manha: { id: 'manha', nome: 'Manhã', curto: 'Manhã', titulo: 'Turno da Manhã', deTurno: 'do turno da manhã', noTurno: 'no turno da manhã',
+    descricao: '7º e 8º anos', series: ['7º ano', '8º ano'], corTema: '#FFFFFF' },
+  tarde: { id: 'tarde', nome: 'Tarde', curto: 'Tarde', titulo: 'Turno da Tarde', deTurno: 'do turno da tarde', noTurno: 'no turno da tarde',
+    descricao: '9º ano ao 3º ano EM', series: ['9º ano', '1º ano EM', '2º ano EM', '3º ano EM'], corTema: '#0B0C0F' },
+  fund: { id: 'fund', nome: '5º e 6º anos', curto: '5º e 6º', titulo: 'Categoria 5º e 6º anos', deTurno: 'da categoria dos 5º e 6º anos', noTurno: 'na categoria dos 5º e 6º anos',
+    descricao: 'estudam de manhã', series: ['5º ano', '6º ano'], corTema: '#B8040F' }
 };
 
 /* ---- localStorage pode falhar (aba anônima, bloqueio de cookies) ---- */
@@ -26,18 +35,23 @@ function _lerStorage(chave) { try { return localStorage.getItem(chave); } catch 
 function _gravarStorage(chave, valor) { try { localStorage.setItem(chave, valor); } catch (e) { /* sem persistência */ } }
 function _removerStorage(chave) { try { localStorage.removeItem(chave); } catch (e) { /* sem persistência */ } }
 
-/* ---- Categoria ativa (manha ou tarde) ---- */
+/* Horário oficial de Brasília (js/hora.js corrige o relógio/fuso errado do aparelho) */
+function _agora() { return window.JESHora ? window.JESHora.agora() : Date.now(); }
+
+/* ---- Categoria ativa (manha, tarde ou fund) ---- */
 /* Primeira visita: o turno segue o relógio (antes do meio-dia = manhã) */
 function _categoriaInicial() {
   var salva = _lerStorage(CATEGORIA_KEY);
   if (CATEGORIAS.indexOf(salva) !== -1) return salva;
-  return new Date().getHours() < 12 ? 'manha' : 'tarde';
+  var hora = window.JESHora ? window.JESHora.partes().hora : new Date(Date.now() - 10800000).getUTCHours();
+  return hora < 12 ? 'manha' : 'tarde';
 }
 
 var _categoriaAtual = _categoriaInicial();
 _aplicarTurnoNoDocumento(_categoriaAtual);
 
 function _aplicarTurnoNoDocumento(cat) {
+  if (!TURNOS[cat]) return;
   document.documentElement.setAttribute('data-turno', cat);
   if (document.body) document.body.setAttribute('data-turno', cat);
   var meta = document.querySelector('meta[name="theme-color"]');
@@ -62,7 +76,7 @@ var _db = {
   usuarios: [],
   pontosJogos: [],
   valoresOlimpicos: [],   /* lançamentos de Valores Olímpicos: só o painel do organizador baixa */
-  valoresConfig: {},      /* { manha: { liberado, totais }, tarde: {...} }: público, só traz totais depois de liberado */
+  valoresConfig: {},      /* { manha: { liberado, totais }, tarde: {...}, fund: {...} }: público, só traz totais depois de liberado */
   regulamentos: {},
   _loaded: false,
   _servidor: false
@@ -135,10 +149,34 @@ var _PROCESSADORES = {
     snap.docs.forEach(function (d) {
       if (d.id === 'valores_olimpicos') _db.valoresConfig = _mapValoresConfig(d.data());
     });
+    _valoresCarregados.config = true;
+    _garantirHistoricoPublico();
   },
-  valores_olimpicos: function (snap) { _db.valoresOlimpicos = snap.docs.map(_mapValor); },
+  valores_olimpicos: function (snap) {
+    _db.valoresOlimpicos = snap.docs.map(_mapValor);
+    _valoresCarregados.lancamentos = true;
+    _garantirHistoricoPublico();
+  },
   usuarios: function (snap) { _db.usuarios = snap.docs.map(_mapUsuario); }
 };
+
+/* Valores já liberados antes do histórico público existir: o painel do administrador
+   publica o histórico uma única vez, assim o público passa a ver os registros. */
+var _valoresCarregados = { config: false, lancamentos: false };
+var _historicoPublicado = {};
+function _garantirHistoricoPublico() {
+  if (!_valoresCarregados.config || !_valoresCarregados.lancamentos) return;
+  if (document.documentElement.getAttribute('data-area') !== 'admin') return;
+  var sessao = getSession();
+  if (!sessao || sessao.role !== 'master') return;
+  CATEGORIAS.forEach(function (cat) {
+    var c = _db.valoresConfig[cat];
+    if (!c || !c.liberado || c.temHistorico || _historicoPublicado[cat]) return;
+    _historicoPublicado[cat] = true;
+    _gravarBlocoValores(getDb(), cat, _blocoValores(true, c.totais, c.liberadoEm, _historicoValores(cat)))
+      .catch(function (e) { _historicoPublicado[cat] = false; console.warn('Histórico de valores não publicado:', e); });
+  });
+}
 
 /* Páginas públicas não baixam usuários nem os lançamentos de Valores Olímpicos
    (eles só viram dado público quando o administrador libera os totais) */
@@ -288,7 +326,16 @@ function _mapValoresConfig(r) {
     if (bloco.liberado && bloco.totais && typeof bloco.totais === 'object') {
       Object.keys(bloco.totais).forEach(function (nome) { totais[nome] = Number(bloco.totais[nome]) || 0; });
     }
-    saida[cat] = { liberado: Boolean(bloco.liberado), totais: totais, liberadoEm: Number(bloco.liberado_em) || 0 };
+    /* Histórico público: só equipe, pontos, critério e data (a observação interna nunca é publicada) */
+    var temHistorico = Array.isArray(bloco.historico);
+    var historico = [];
+    if (bloco.liberado && temHistorico) {
+      historico = bloco.historico.map(function (h) {
+        return { id: String(h.id || ''), equipeNome: String(h.equipe || ''), pontos: Number(h.pontos) || 0, criterio: String(h.criterio || ''), criadoEm: Number(h.em) || 0 };
+      }).filter(function (h) { return h.equipeNome && h.pontos; })
+        .sort(function (a, b) { return b.criadoEm - a.criadoEm; });
+    }
+    saida[cat] = { liberado: Boolean(bloco.liberado), totais: totais, liberadoEm: Number(bloco.liberado_em) || 0, historico: historico, temHistorico: temHistorico };
   });
   return saida;
 }
@@ -368,7 +415,7 @@ function initDB() {}
 
 /* ---- Sessão (continua em localStorage) ---- */
 function setSession(email, role, categoria) {
-  _gravarStorage(SESSION_KEY, JSON.stringify({ email: email, role: role || 'master', categoria: categoria || 'ambas', timestamp: Date.now() }));
+  _gravarStorage(SESSION_KEY, JSON.stringify({ email: email, role: role || 'master', categoria: categoria || 'ambas', timestamp: _agora() }));
 }
 function getSession() {
   var raw = _lerStorage(SESSION_KEY);
@@ -619,10 +666,11 @@ function _filterCat(items) {
   });
 }
 
-/* Data local (toISOString usaria UTC e viraria o dia às 21h no Brasil) */
+/* "Hoje" em horário de Brasília (nunca o relógio/fuso do aparelho) */
 function hojeISO() {
-  var d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if (window.JESHora) return window.JESHora.hojeISO();
+  var d = new Date(Date.now() - 10800000);
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 }
 
 function getJogos() { return _filterCat(_db.jogos); }
@@ -651,7 +699,7 @@ function getJogosHoje() {
 
 /* Jogos que terminaram há pouco (para a comemoração ficar visível na home) */
 function getJogosRecemFinalizados(minutos) {
-  var limite = Date.now() - (minutos || 20) * 60000;
+  var limite = _agora() - (minutos || 20) * 60000;
   return getJogosHoje().filter(function (j) {
     return j.status === 'FINALIZADO' && j.finalizadoEm && j.finalizadoEm >= limite;
   });
@@ -703,7 +751,7 @@ function getPontosPorEquipe(equipeNome) {
 function getTempoJogo(jogo, agora) {
   var tempo = Number(jogo && jogo.tempoDecorrido) || 0;
   if (!jogo || jogo.timerState !== 'running' || !jogo.timerStartedAt) return tempo;
-  return tempo + Math.max(0, Math.floor(((agora || Date.now()) - jogo.timerStartedAt) / 1000));
+  return tempo + Math.max(0, Math.floor(((agora || _agora()) - jogo.timerStartedAt) / 1000));
 }
 
 function formatarTempoJogo(segundos) {
@@ -724,7 +772,7 @@ function sincronizarTemporizadorComStatus(jogo, status) {
   if (status === 'AO VIVO') {
     if (jogo.timerState !== 'running') {
       jogo.timerState = 'running';
-      jogo.timerStartedAt = Date.now();
+      jogo.timerStartedAt = _agora();
     }
   } else if (status === 'FINALIZADO') {
     atualizarTempoJogo(jogo);
@@ -775,7 +823,7 @@ function _dadosEvento(jogo, dados) {
     minuto: dados.minuto != null ? dados.minuto : formatarTempoJogo(getTempoJogo(jogo)),
     periodo: dados.periodo || jogo.periodo || 1,
     valor: dados.valor || 0,
-    timestamp: Date.now()
+    timestamp: _agora()
   };
 }
 
@@ -791,7 +839,7 @@ async function iniciarPartida(jogoId) {
   var batch = writeBatch(getDb());
   batch.update(_refJogo(jogo), {
     status: 'AO VIVO', pausa: '', periodo: 1, tempo_decorrido: 0,
-    timer_state: 'running', timer_started_at: Date.now(), finalizado_em: null
+    timer_state: 'running', timer_started_at: _agora(), finalizado_em: null
   });
   batch.set(_novoRefEvento(), _dadosEvento(jogo, { tipo: 'inicio', marco: 'inicio', descricao: 'Início da partida', minuto: '00:00', periodo: 1 }));
   return _rastrear(batch.commit());
@@ -801,7 +849,7 @@ async function retomarPartida(jogoId) {
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status !== 'PAUSADO') return false;
   return _rastrear(updateDoc(_refJogo(jogo), {
-    status: 'AO VIVO', pausa: '', timer_state: 'running', timer_started_at: Date.now()
+    status: 'AO VIVO', pausa: '', timer_state: 'running', timer_started_at: _agora()
   }));
 }
 
@@ -845,7 +893,7 @@ async function iniciarProximoPeriodo(jogoId) {
   if (!jogo || jogo.status === 'FINALIZADO') return false;
   var regra = getRegraJogo(jogo);
   var proximo = regra.tipo === 'sets' ? jogo.parciais.length + 1 : (jogo.periodo || 1) + 1;
-  var campos = { status: 'AO VIVO', pausa: '', periodo: proximo, timer_state: 'running', timer_started_at: Date.now() };
+  var campos = { status: 'AO VIVO', pausa: '', periodo: proximo, timer_state: 'running', timer_started_at: _agora() };
   if (regra.tipo !== 'sets') campos.tempo_decorrido = 0;
   var batch = writeBatch(getDb());
   batch.update(_refJogo(jogo), campos);
@@ -863,7 +911,7 @@ async function desfazerFimPeriodo(jogoId) {
   if (!jogo || jogo.status !== 'PAUSADO' || jogo.pausa !== 'fim_periodo') return false;
   if (getRegraJogo(jogo).tipo === 'sets') return reabrirSet(jogoId);
   var batch = writeBatch(getDb());
-  batch.update(_refJogo(jogo), { status: 'AO VIVO', pausa: '', timer_state: 'running', timer_started_at: Date.now() });
+  batch.update(_refJogo(jogo), { status: 'AO VIVO', pausa: '', timer_state: 'running', timer_started_at: _agora() });
   var marco = _ultimoMarco(jogo, 'fim_periodo', jogo.periodo);
   if (marco) batch.delete(doc(getDb(), 'eventos', marco._dbId));
   return _rastrear(batch.commit());
@@ -873,7 +921,7 @@ async function finalizarPartida(jogoId) {
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status === 'FINALIZADO') return false;
   var regra = getRegraJogo(jogo);
-  var campos = _camposPausa(jogo, { status: 'FINALIZADO', pausa: '', timer_state: 'stopped', finalizado_em: Date.now() });
+  var campos = _camposPausa(jogo, { status: 'FINALIZADO', pausa: '', timer_state: 'stopped', finalizado_em: _agora() });
   var placarA = jogo.placarA;
   var placarB = jogo.placarB;
   if (regra.tipo === 'sets' && (jogo.setA > 0 || jogo.setB > 0)) {
@@ -997,7 +1045,7 @@ async function reabrirSet(jogoId) {
   batch.update(_refJogo(jogo), {
     parciais: parciais, placar_a: placar.a, placar_b: placar.b,
     set_a: ultimo.a, set_b: ultimo.b, periodo: parciais.length + 1,
-    status: 'AO VIVO', pausa: '', timer_state: 'running', timer_started_at: Date.now()
+    status: 'AO VIVO', pausa: '', timer_state: 'running', timer_started_at: _agora()
   });
   var marco = _ultimoMarco(jogo, 'fim_set');
   if (marco) batch.delete(doc(getDb(), 'eventos', marco._dbId));
@@ -1053,7 +1101,7 @@ async function adicionarEvento(jogoId, tipo, time, descricao, minuto) {
   batch.set(_novoRefEvento(), _dadosEvento(jogo, { tipo: tipo, time: time, descricao: descricao, minuto: minuto || null, valor: pontua ? 1 : 0 }));
   var upd = {};
   if (pontua) upd[time === 'A' ? 'placar_a' : 'placar_b'] = increment(1);
-  if (jogo.status === 'EM BREVE') Object.assign(upd, { status: 'AO VIVO', timer_state: 'running', timer_started_at: Date.now() });
+  if (jogo.status === 'EM BREVE') Object.assign(upd, { status: 'AO VIVO', timer_state: 'running', timer_started_at: _agora() });
   if (Object.keys(upd).length) batch.update(_refJogo(jogo), upd);
   return _rastrear(batch.commit());
 }
@@ -1085,7 +1133,7 @@ async function atualizarResultado(id, placarA, placarB, status) {
     placar_b: Math.max(0, parseInt(placarB, 10) || 0),
     status: status
   }, _camposTimerParaStatus(jogo, status));
-  if (status === 'FINALIZADO' && jogo.status !== 'FINALIZADO') row.finalizado_em = Date.now();
+  if (status === 'FINALIZADO' && jogo.status !== 'FINALIZADO') row.finalizado_em = _agora();
   if (status !== 'PAUSADO') row.pausa = '';
   return _rastrear(updateDoc(_refJogo(jogo), row));
 }
@@ -1094,7 +1142,7 @@ async function alterarStatusJogo(id, status) {
   var jogo = _jogo(id);
   if (!jogo) return false;
   var row = Object.assign({ status: status }, _camposTimerParaStatus(jogo, status));
-  if (status === 'FINALIZADO' && jogo.status !== 'FINALIZADO') row.finalizado_em = Date.now();
+  if (status === 'FINALIZADO' && jogo.status !== 'FINALIZADO') row.finalizado_em = _agora();
   if (status !== 'PAUSADO') row.pausa = '';
   return _rastrear(updateDoc(_refJogo(jogo), row));
 }
@@ -1168,7 +1216,7 @@ async function atualizarEquipe(id, dados) {
     if (publicado.liberado) {
       var totais = Object.assign({}, publicado.totais);
       if (Object.prototype.hasOwnProperty.call(totais, antigo)) { totais[row.nome] = totais[antigo]; delete totais[antigo]; }
-      _gravarBlocoValores(batch, equipe.categoria, _blocoValores(true, totais, publicado.liberadoEm));
+      _gravarBlocoValores(batch, equipe.categoria, _blocoValores(true, totais, publicado.liberadoEm, _historicoValores(equipe.categoria, { renomear: { antigo: antigo, novo: row.nome } })));
     }
   }
   return _rastrear(batch.commit());
@@ -1202,14 +1250,14 @@ async function criarJogo(dados) {
     categoria: dados.categoria || _categoriaAtual,
     tempo_decorrido: 0,
     timer_state: status === 'AO VIVO' ? 'running' : status === 'FINALIZADO' ? 'stopped' : 'paused',
-    timer_started_at: status === 'AO VIVO' ? Date.now() : null,
+    timer_started_at: status === 'AO VIVO' ? _agora() : null,
     periodo: 1,
     pausa: '',
     set_a: 0,
     set_b: 0,
     parciais: [],
     regras: dados.regras || {},
-    finalizado_em: status === 'FINALIZADO' ? Date.now() : null
+    finalizado_em: status === 'FINALIZADO' ? _agora() : null
   };
   var parciais = _validarParciais(dados.parciais);
   if (parciais && parciais.length) {
@@ -1249,7 +1297,7 @@ async function atualizarJogo(id, dados) {
       row.placar_b = placar.b;
     }
   }
-  if (status === 'FINALIZADO' && jogo.status !== 'FINALIZADO') row.finalizado_em = Date.now();
+  if (status === 'FINALIZADO' && jogo.status !== 'FINALIZADO') row.finalizado_em = _agora();
   if (status !== 'FINALIZADO') row.finalizado_em = null;
   if (status !== 'PAUSADO') row.pausa = '';
   return _rastrear(updateDoc(_refJogo(jogo), row));
@@ -1317,7 +1365,7 @@ async function removerPonto(pontoId) {
    publicados (em config/valores_olimpicos) quando ele libera o turno. */
 function getValoresPublicados(cat) {
   var c = _db.valoresConfig[cat || _categoriaAtual];
-  return c && c.liberado ? c : { liberado: false, totais: {}, liberadoEm: 0 };
+  return c && c.liberado ? c : { liberado: false, totais: {}, liberadoEm: 0, historico: [], temHistorico: false };
 }
 function valoresLiberados(cat) { return getValoresPublicados(cat).liberado; }
 
@@ -1347,8 +1395,26 @@ function _totaisValores(cat, ajuste) {
   return totais;
 }
 
-function _blocoValores(liberado, totais, liberadoEm) {
-  return { liberado: liberado, totais: liberado ? totais : {}, liberado_em: liberado ? (liberadoEm || Date.now()) : 0 };
+/* Histórico que vai para o público (por critério e data; sem a observação interna) */
+function _historicoValores(cat, ajuste) {
+  ajuste = ajuste || {};
+  var lista = [];
+  _db.valoresOlimpicos.forEach(function (v) {
+    if (v.categoria !== cat || ajuste.removerId === v.id) return;
+    var nome = ajuste.renomear && v.equipeNome === ajuste.renomear.antigo ? ajuste.renomear.novo : v.equipeNome;
+    lista.push({ id: v.id, equipe: nome, pontos: v.pontos, criterio: v.criterio || '', em: v.criadoEm || 0 });
+  });
+  if (ajuste.adicionar) lista.push(ajuste.adicionar);
+  return lista.sort(function (a, b) { return b.em - a.em; });
+}
+
+function _blocoValores(liberado, totais, liberadoEm, historico) {
+  return {
+    liberado: liberado,
+    totais: liberado ? totais : {},
+    historico: liberado ? (historico || []) : [],
+    liberado_em: liberado ? (liberadoEm || _agora()) : 0
+  };
 }
 function _gravarBlocoValores(escritor, cat, bloco) {
   var dados = {};
@@ -1365,18 +1431,22 @@ async function adicionarValor(equipeNome, pontos, criterio, descricao) {
   var cat = _categoriaAtual;
   var db = getDb();
   var batch = writeBatch(db);
-  batch.set(doc(collection(db, 'valores_olimpicos')), {
+  var ref = doc(collection(db, 'valores_olimpicos'));
+  var criterioTxt = String(criterio || '').trim();
+  var quando = _agora();
+  batch.set(ref, {
     equipe_nome: equipeNome,
     pontos: valorPontos,
-    criterio: String(criterio || '').trim(),
+    criterio: criterioTxt,
     descricao: String(descricao || '').trim(),
     categoria: cat,
-    criado_em: Date.now()
+    criado_em: quando
   });
-  /* Já liberado: os totais públicos acompanham o lançamento na mesma gravação */
+  /* Já liberado: totais e histórico públicos acompanham o lançamento na mesma gravação */
   var publicado = getValoresPublicados(cat);
   if (publicado.liberado) {
-    _gravarBlocoValores(batch, cat, _blocoValores(true, _totaisValores(cat, { adicionar: { equipeNome: equipeNome, pontos: valorPontos } }), publicado.liberadoEm));
+    var novo = { id: ref.id, equipe: equipeNome, pontos: valorPontos, criterio: criterioTxt, em: quando };
+    _gravarBlocoValores(batch, cat, _blocoValores(true, _totaisValores(cat, { adicionar: { equipeNome: equipeNome, pontos: valorPontos } }), publicado.liberadoEm, _historicoValores(cat, { adicionar: novo })));
   }
   return _rastrear(batch.commit());
 }
@@ -1389,7 +1459,7 @@ async function removerValor(valorId) {
   batch.delete(doc(db, 'valores_olimpicos', valorId));
   var publicado = getValoresPublicados(valor.categoria);
   if (publicado.liberado) {
-    _gravarBlocoValores(batch, valor.categoria, _blocoValores(true, _totaisValores(valor.categoria, { removerId: valorId }), publicado.liberadoEm));
+    _gravarBlocoValores(batch, valor.categoria, _blocoValores(true, _totaisValores(valor.categoria, { removerId: valorId }), publicado.liberadoEm, _historicoValores(valor.categoria, { removerId: valorId })));
   }
   return _rastrear(batch.commit());
 }
@@ -1397,7 +1467,7 @@ async function removerValor(valorId) {
 /* Libera (ou volta a esconder) os Valores Olímpicos do turno ativo */
 async function liberarValores() {
   var cat = _categoriaAtual;
-  return _rastrear(_gravarBlocoValores(getDb(), cat, _blocoValores(true, _totaisValores(cat))));
+  return _rastrear(_gravarBlocoValores(getDb(), cat, _blocoValores(true, _totaisValores(cat), 0, _historicoValores(cat))));
 }
 async function ocultarValores() {
   return _rastrear(_gravarBlocoValores(getDb(), _categoriaAtual, _blocoValores(false, {})));

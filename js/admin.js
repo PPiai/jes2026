@@ -65,6 +65,7 @@ document.addEventListener('DOMContentLoaded', function () {
       renderTudo();
     });
     setInterval(atualizarRelogios, 1000);
+    avisarRelogioDoAparelho();
   });
 
   document.getElementById('btn-sair').addEventListener('click', async function () {
@@ -236,7 +237,7 @@ function renderSeletorPartidas(container) {
   if (proximos.length) html += grupoPartidas('Próximas de hoje', proximos);
   if (encerrados.length) html += grupoPartidas('Encerradas hoje', encerrados, { recolhido: true });
   if (!hoje.length && !antigos.length) {
-    html += htmlVazio('Nenhuma partida hoje', 'Não há jogos marcados para hoje no turno da ' + getTurno().nome.toLowerCase() + '. Abra a agenda para controlar outra data.', {
+    html += htmlVazio('Nenhuma partida hoje', 'Não há jogos marcados para hoje ' + getTurno().noTurno + '. Abra a agenda para controlar outra data.', {
       icone: 'calendario',
       acaoHtml: '<button type="button" class="btn btn--secundario" data-acao-global="ver-jogos">' + icone('calendario') + 'Ver todos os jogos</button>'
     });
@@ -1007,7 +1008,7 @@ function formatarPontosComSinal(n) {
 
 function renderValoresAdmin() {
   var publicado = getValoresPublicados();
-  var turno = getTurno().nome;
+  var turno = getTurno().deTurno;
   var status = document.getElementById('valores-status');
   status.className = 'valores-status' + (publicado.liberado ? ' is-publicado' : '');
   status.textContent = publicado.liberado ? 'Visível ao público' : 'Oculto do público';
@@ -1016,9 +1017,9 @@ function renderValoresAdmin() {
   botao.textContent = publicado.liberado ? 'Ocultar novamente' : 'Liberar para o público';
 
   document.getElementById('valores-aviso').textContent = publicado.liberado
-    ? 'Liberado em ' + new Date(publicado.liberadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) +
-      '. O total de cada equipe já soma na classificação geral do turno da ' + turno.toLowerCase() + '; novos lançamentos aparecem na hora.'
-    : 'Ninguém além da organização vê estes pontos. Ao liberar, o total de cada equipe passa a somar na classificação geral do turno da ' + turno.toLowerCase() + '.';
+    ? 'Liberado em ' + new Date(publicado.liberadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) +
+      '. O total de cada equipe já soma na classificação geral ' + turno + '; novos lançamentos aparecem na hora. O público também vê o histórico (equipe, critério, pontos e horário, sem a observação).'
+    : 'Ninguém além da organização vê estes pontos. Ao liberar, o total de cada equipe passa a somar na classificação geral ' + turno + ', junto com o histórico de acréscimos e penalidades (sem a observação).';
 
   var base = {};
   getClassificacao().forEach(function (item) { base[item.unidade] = item.pontosJogos; });
@@ -1062,7 +1063,7 @@ function renderValoresDetalhe() {
     html += '<p class="feed__vazio">Nenhum lançamento para esta equipe.</p>';
   } else {
     html += itens.map(function (v) {
-      var quando = v.criadoEm ? new Date(v.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      var quando = v.criadoEm ? new Date(v.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
       var detalhe = [v.descricao, quando].filter(Boolean).join(' · ');
       return '<div class="detalhe-pontos__item">' +
         '<b class="' + (v.pontos < 0 ? 'is-negativo' : '') + '">' + formatarPontosComSinal(v.pontos) + '</b>' +
@@ -1084,7 +1085,28 @@ function abrirModalValor(equipePreSelecionada) {
   }).join('');
   select.value = equipePreSelecionada && equipes.some(function (e) { return e.nome === equipePreSelecionada; }) ? equipePreSelecionada : '';
   document.getElementById('valor_quantidade').value = '1';
+  prepararCriteriosValores();
   abrirModal('modal-valor');
+}
+
+/* Sugestões de critério vindas do Regulamento dos Valores Olímpicos: ao escolher uma,
+   o tipo (bônus/penalidade) e os pontos já vêm preenchidos (dá para ajustar). */
+var _criteriosValoresPreparados = false;
+function prepararCriteriosValores() {
+  var lista = document.getElementById('criterios-valores');
+  var extras = ['Trabalho em equipe', 'Superação', 'Disciplina', 'Mau comportamento'];
+  lista.innerHTML = VALORES_PRESETS.map(function (p) {
+    return '<option value="' + escapeHtml(p.rotulo) + '" label="' + (p.pontos > 0 ? '+' : '−') + Math.abs(p.pontos) + ' pts"></option>';
+  }).join('') + extras.map(function (t) { return '<option value="' + escapeHtml(t) + '"></option>'; }).join('');
+  if (_criteriosValoresPreparados) return;
+  _criteriosValoresPreparados = true;
+  document.getElementById('valor_criterio').addEventListener('input', function () {
+    var texto = this.value;
+    var preset = VALORES_PRESETS.filter(function (p) { return p.rotulo === texto; })[0];
+    if (!preset) return;
+    document.getElementById('valor_tipo').value = preset.pontos < 0 ? 'penalidade' : 'bonus';
+    document.getElementById('valor_quantidade').value = String(Math.abs(preset.pontos));
+  });
 }
 
 function salvarValorForm(e) {
@@ -1113,11 +1135,11 @@ async function confirmarApagarValor(id) {
 }
 
 async function alternarPublicacaoValores() {
-  var turno = getTurno().nome;
+  var turno = getTurno().deTurno;
   if (valoresLiberados()) {
     var ocultar = await confirmarAcao({
       titulo: 'Ocultar de novo?',
-      texto: 'Os Valores Olímpicos do turno da ' + turno.toLowerCase() + ' somem da classificação pública. Os lançamentos continuam guardados no painel.',
+      texto: 'Os Valores Olímpicos ' + turno + ' somem da classificação pública. Os lançamentos continuam guardados no painel.',
       confirmar: 'Ocultar', perigo: true
     });
     if (!ocultar) return;
@@ -1128,7 +1150,7 @@ async function alternarPublicacaoValores() {
   var registros = getEquipes().reduce(function (soma, eq) { return soma + getValoresPorEquipe(eq.nome).length; }, 0);
   var liberar = await confirmarAcao({
     titulo: 'Liberar Valores Olímpicos?',
-    texto: 'Todos vão ver, na classificação geral do turno da ' + turno.toLowerCase() + ', o total de cada equipe somado aos pontos dos jogos (' + registros + (registros === 1 ? ' lançamento' : ' lançamentos') + '). Você pode ocultar de novo depois.',
+    texto: 'Todos vão ver, na classificação geral ' + turno + ', o total de cada equipe somado aos pontos dos jogos (' + registros + (registros === 1 ? ' lançamento' : ' lançamentos') + '). Você pode ocultar de novo depois.',
     confirmar: 'Liberar'
   });
   if (!liberar) return;
@@ -1142,7 +1164,7 @@ async function alternarPublicacaoValores() {
 var TEXTOS_CADASTRO = {
   equipes: {
     botao: 'Nova equipe',
-    descricao: function (t) { return 'Turmas do turno da ' + t.nome.toLowerCase() + ' (' + t.descricao + '). Sem foto, o site mostra um escudo com a sigla.'; }
+    descricao: function (t) { return 'Turmas ' + t.deTurno + ' (' + t.descricao + '). Sem foto, o site mostra um escudo com a sigla.'; }
   },
   modalidades: {
     botao: 'Nova modalidade',
@@ -1255,7 +1277,7 @@ function htmlListaUsuarios() {
   if (!usuarios.length) return htmlVazio('Nenhum usuário', '', { icone: 'usuarios' });
   var atual = getUsuarioAtual();
   return usuarios.map(function (u) {
-    var turno = u.categoria === 'manha' ? 'Só manhã' : u.categoria === 'tarde' ? 'Só tarde' : 'Ambos os turnos';
+    var turno = TURNOS[u.categoria] ? 'Só ' + TURNOS[u.categoria].curto.toLowerCase().replace('só ','') : 'Todas as competições';
     var podeApagar = u.role !== 'master' && (!atual || atual.id !== u.id);
     return '<div class="cad-linha">' +
       '<span class="user-chip__avatar">' + escapeHtml(iniciais(u.nome || u.email)) + '</span>' +
@@ -1354,7 +1376,7 @@ function prepararFormularioJogo() {
 function abrirModalNovoJogo() {
   var info = prepararFormularioJogo();
   if (!info.modalidades || info.equipes < 2) {
-    avisar('Faltam cadastros', 'Para criar jogos no turno da ' + getTurno().nome.toLowerCase() + ', cadastre pelo menos uma modalidade e duas equipes (seção Cadastros).');
+    avisar('Faltam cadastros', 'Para criar jogos ' + getTurno().noTurno + ', cadastre pelo menos uma modalidade e duas equipes (seção Cadastros).');
     return;
   }
   document.getElementById('titulo-modal-jogo').textContent = 'Novo jogo';
@@ -1549,7 +1571,7 @@ function removerBrasao() {
   atualizarBrasaoPreview();
 }
 
-/* Séries do turno: manhã = 7º e 8º anos; tarde = 9º ano ao 3º ano EM */
+/* Séries da competição: manhã = 7º e 8º; tarde = 9º ano ao 3º EM; fund = 5º e 6º anos */
 function popularSeries(valorAtual) {
   var turno = getTurno();
   var series = turno.series.slice();
@@ -1559,7 +1581,7 @@ function popularSeries(valorAtual) {
     return '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>';
   }).join('');
   select.value = valorAtual || '';
-  document.getElementById('dica-series').textContent = 'Turno da ' + turno.nome.toLowerCase() + ': ' + turno.descricao + '.';
+  document.getElementById('dica-series').textContent = turno.titulo + ': ' + turno.series.join(', ') + '.';
 }
 
 function abrirModalEquipe() {
@@ -1781,4 +1803,21 @@ async function confirmarApagarUsuario(id) {
   if (!ok) return;
   executar(apagarUsuario(String(id)));
   mostrarToast('Usuário apagado.', 'info');
+}
+
+/* O painel e o site público usam o horário oficial de Brasília (js/hora.js). Se o relógio do
+   aparelho estiver errado, avisa uma vez por sessão para ninguém estranhar a diferença. */
+var _avisouRelogio = false;
+function avisarRelogioDoAparelho() {
+  function checar() {
+    if (_avisouRelogio || !window.JESHora) return;
+    var e = window.JESHora.estado();
+    if (!e.confiavel) return;
+    var min = Math.round(Math.abs(e.defasagemMs) / 60000);
+    if (min < 2) return;
+    _avisouRelogio = true;
+    mostrarToast('O relógio deste aparelho está ' + (min >= 60 ? Math.round(min / 6) / 10 + ' h' : min + ' min') + (e.defasagemMs > 0 ? ' adiantado' : ' atrasado') + '. O JES usa o horário oficial de Brasília (' + window.JESHora.formatar(window.JESHora.agora(), { soHora: true }) + ').', 'info', { duracao: 9000 });
+  }
+  window.addEventListener('jes2026-hora', checar);
+  checar();
 }

@@ -240,15 +240,17 @@ function htmlSemAoVivo() {
   return '<div class="sem-aovivo">' +
     '<div class="sem-aovivo__ico">' + icone('apito') + '</div>' +
     '<div><strong>Nenhuma partida rolando agora</strong>' + texto + '</div>' +
-    (proximo ? '<div class="contagem"><b data-contagem="' + escapeHtml(proximo.data + 'T' + proximo.horario) + '">--:--</b><small>para começar</small></div>' : '') +
+    (proximo ? '<div class="contagem" title="Horário oficial de Brasília"><b data-contagem="' + escapeHtml(proximo.data + 'T' + proximo.horario) + '">--:--</b><small>para começar</small></div>' : '') +
   '</div>';
 }
 
 function atualizarContagens() {
   document.querySelectorAll('[data-contagem]').forEach(function (el) {
-    var p = el.getAttribute('data-contagem').split(/[-T:]/).map(Number);
-    var alvo = new Date(p[0], p[1] - 1, p[2], p[3] || 0, p[4] || 0);
-    var falta = Math.floor((alvo - Date.now()) / 1000);
+    /* data-contagem = "AAAA-MM-DDTHH:MM" em horário de Brasília; comparado com o relógio oficial */
+    var partes = el.getAttribute('data-contagem').split('T');
+    var alvo = window.JESHora ? window.JESHora.alvoMs(partes[0], partes[1]) : NaN;
+    if (isNaN(alvo)) { var q = el.getAttribute('data-contagem').split(/[-T:]/).map(Number); alvo = new Date(q[0], q[1] - 1, q[2], q[3] || 0, q[4] || 0).getTime(); }
+    var falta = Math.floor((alvo - (window.JESHora ? window.JESHora.agora() : Date.now())) / 1000);
     if (falta <= 0) { el.textContent = 'Já já!'; return; }
     var dias = Math.floor(falta / 86400);
     var horas = Math.floor((falta % 86400) / 3600);

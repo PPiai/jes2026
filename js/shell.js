@@ -10,6 +10,7 @@
   var quadro = document.getElementById('app');
   var sonda = document.getElementById('sonda-seguranca');
   var metaTema = document.querySelector('meta[name="theme-color"]');
+  var TEMAS_NAVEGADOR = { manha: '#FFFFFF', tarde: '#0B0C0F', fund: '#B8040F' };
 
   function destinoInicial() {
     var p = '';
@@ -20,9 +21,9 @@
 
   /* Cor do navegador e fundo acompanham o turno da página aberta */
   function aplicarTema(turno) {
-    if (turno !== 'manha' && turno !== 'tarde') return;
+    if (!TEMAS_NAVEGADOR[turno]) return;
     document.documentElement.setAttribute('data-turno', turno);
-    if (metaTema) metaTema.setAttribute('content', turno === 'tarde' ? '#0B0C0F' : '#FFFFFF');
+    if (metaTema) metaTema.setAttribute('content', TEMAS_NAVEGADOR[turno]);
   }
 
   /* Dentro de um quadro o iPhone zera as áreas seguras (barra home / notch): repassa as medidas daqui */
