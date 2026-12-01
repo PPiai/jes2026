@@ -172,13 +172,46 @@ describe('POST /api/senha', () => {
 });
 
 describe('/api/usuarios', () => {
-  test('sem token 401; mesário 403', async () => {
-    const { auth, deps } = cenario();
+  test('sem token 401; mesário 403 proibido', async () => {
+    const { banco, auth, deps } = cenario();
     const rota = criarUsuarios(() => deps);
     assert.equal((await chamar(rota, { method: 'GET' })).statusCode, 401);
+    await banco.collection('usuarios').doc('s1').update({ trocar_senha: false });
     const mesario = await chamar(rota, { method: 'GET', token: auth.emitirIdToken('s1') });
     assert.equal(mesario.statusCode, 403);
     assert.equal(mesario.corpo.erro, 'proibido');
+  });
+
+  test('quem ainda não trocou a senha recebe 403 troca_pendente em todos os métodos', async () => {
+    const { banco, auth, deps } = cenario();
+    const rota = criarUsuarios(() => deps);
+    await banco.collection('usuarios').doc('m1').update({ trocar_senha: true });
+    const token = auth.emitirIdToken('m1');
+    const chamadas = [
+      { method: 'GET' },
+      { method: 'POST', body: { email: 'n@escola.com', nome: 'N', role: 'mesario', categoria: 'manha', senha: 'senha-inicial-1' } },
+      { method: 'PATCH', query: { uid: 's1' }, body: { nome: 'X' } },
+      { method: 'DELETE', query: { uid: 's1' } }
+    ];
+    for (const c of chamadas) {
+      const r = await chamar(rota, Object.assign({ token }, c));
+      assert.equal(r.statusCode, 403, c.method);
+      assert.equal(r.corpo.erro, 'troca_pendente', c.method);
+    }
+    assert.equal(banco.dados('usuarios', 's1').nome, 'Mesa');
+    /* mesário com troca pendente também recebe troca_pendente */
+    const mesa = await chamar(rota, { method: 'GET', token: auth.emitirIdToken('s1') });
+    assert.equal(mesa.corpo.erro, 'troca_pendente');
+  });
+
+  test('/api/senha continua liberado com troca pendente e destrava /api/usuarios', async () => {
+    const { banco, auth, deps } = cenario();
+    await banco.collection('usuarios').doc('m1').update({ trocar_senha: true });
+    const token = auth.emitirIdToken('m1');
+    const troca = await chamar(criarSenha(() => deps), { token, body: { senhaAtual: 'senha-master-123', novaSenha: 'senha-master-nova' } });
+    assert.equal(troca.statusCode, 204);
+    const lista = await chamar(criarUsuarios(() => deps), { method: 'GET', token });
+    assert.equal(lista.statusCode, 200);
   });
 
   test('papel vem do doc, não da claim: master rebaixado perde acesso na hora', async () => {

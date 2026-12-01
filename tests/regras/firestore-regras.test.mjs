@@ -41,7 +41,9 @@ describe('regras do Firestore', { skip: pular }, () => {
       const set = (c, id, d) => fs.setDoc(fs.doc(db, c, id), d);
       await set('usuarios', 'master', { email: 'm@x.com', role: 'master', categoria: 'ambas', senha_hash: 'h' });
       await set('usuarios', 'mesaTarde', { email: 't@x.com', role: 'mesario', categoria: 'tarde', senha_hash: 'h' });
-      await set('usuarios', 'mesaAmbas', { email: 'a@x.com', role: 'mesario', categoria: 'ambas', senha_hash: 'h' });
+      await set('usuarios', 'mesaAmbas', { email: 'a@x.com', role: 'mesario', categoria: 'ambas', senha_hash: 'h', trocar_senha: false });
+      await set('usuarios', 'masterPendente', { email: 'mp@x.com', role: 'master', categoria: 'ambas', senha_hash: 'h', trocar_senha: true });
+      await set('usuarios', 'mesaPendente', { email: 'tp@x.com', role: 'mesario', categoria: 'ambas', senha_hash: 'h', trocar_senha: true });
       await set('jogos', 'jManha', { modalidade: 'Futsal', placar_a: 0, placar_b: 0, status: 'EM BREVE' });
       await set('jogos', 'jTarde', { modalidade: 'Futsal', placar_a: 0, placar_b: 0, status: 'EM BREVE', categoria: 'tarde' });
       await set('eventos', 'evManha', { jogo_id: 'jManha', tipo: 'gol', time: 'A', descricao: 'Gol' });
@@ -128,6 +130,24 @@ describe('regras do Firestore', { skip: pular }, () => {
     });
     const db = env.authenticatedContext('master', { role: 'master' }).firestore();
     await rut.assertFails(fs.addDoc(fs.collection(db, 'modalidades'), { nome: 'X', cor: '#000000' }));
+  });
+
+  test('com trocar_senha true ninguém grava (master nem mesário)', async () => {
+    const dbM = como('masterPendente');
+    await rut.assertFails(fs.addDoc(fs.collection(dbM, 'modalidades'), { nome: 'X', cor: '#000000' }));
+    await rut.assertFails(fs.updateDoc(ref(dbM, 'jogos', 'jManha'), { placar_a: 1 }));
+    await rut.assertFails(fs.setDoc(ref(dbM, 'config', 'valores_olimpicos'), { x: 1 }));
+    await rut.assertFails(fs.getDocs(fs.collection(dbM, 'valores_olimpicos')));
+    const dbS = como('mesaPendente');
+    await rut.assertFails(fs.updateDoc(ref(dbS, 'jogos', 'jManha'), { placar_a: 1 }));
+    await rut.assertFails(fs.addDoc(fs.collection(dbS, 'eventos'), { jogo_id: 'jManha', tipo: 'gol' }));
+    /* leitura pública continua */
+    await rut.assertSucceeds(fs.getDoc(ref(dbS, 'jogos', 'jManha')));
+    /* depois de trocar (backend zera a flag), volta a gravar */
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await fs.updateDoc(fs.doc(ctx.firestore(), 'usuarios', 'mesaPendente'), { trocar_senha: false });
+    });
+    await rut.assertSucceeds(fs.updateDoc(ref(como('mesaPendente'), 'jogos', 'jManha'), { placar_a: 1 }));
   });
 
   test('coleção desconhecida é fechada', async () => {
