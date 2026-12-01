@@ -38,6 +38,9 @@ function _removerStorage(chave) { try { localStorage.removeItem(chave); } catch 
 /* Horário oficial de Brasília (js/hora.js corrige o relógio/fuso errado do aparelho) */
 function _agora() { return window.JESHora ? window.JESHora.agora() : Date.now(); }
 
+/* Ações que gravam horário (cronômetro, lances) esperam a 1ª sincronização do relógio oficial */
+function _horaPronta() { return window.JESHora && window.JESHora.garantir ? window.JESHora.garantir(3500) : Promise.resolve(); }
+
 /* ---- Categoria ativa (manha, tarde ou fund) ---- */
 /* Primeira visita: o turno segue o relógio (antes do meio-dia = manhã) */
 function _categoriaInicial() {
@@ -751,7 +754,10 @@ function getPontosPorEquipe(equipeNome) {
 function getTempoJogo(jogo, agora) {
   var tempo = Number(jogo && jogo.tempoDecorrido) || 0;
   if (!jogo || jogo.timerState !== 'running' || !jogo.timerStartedAt) return tempo;
-  return tempo + Math.max(0, Math.floor(((agora || _agora()) - jogo.timerStartedAt) / 1000));
+  /* Carimbo no futuro (relógios divergentes) conta 0; carimbo absurdamente antigo (jogo esquecido
+     rodando) é limitado a 6 h para não exibir um cronômetro sem sentido. */
+  var decorrido = Math.floor(((agora || _agora()) - jogo.timerStartedAt) / 1000);
+  return tempo + Math.min(Math.max(0, decorrido), 6 * 3600);
 }
 
 function formatarTempoJogo(segundos) {
@@ -834,6 +840,7 @@ function _ultimoMarco(jogo, marco, periodo) {
 }
 
 async function iniciarPartida(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status === 'FINALIZADO') return false;
   var batch = writeBatch(getDb());
@@ -846,6 +853,7 @@ async function iniciarPartida(jogoId) {
 }
 
 async function retomarPartida(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status !== 'PAUSADO') return false;
   return _rastrear(updateDoc(_refJogo(jogo), {
@@ -855,6 +863,7 @@ async function retomarPartida(jogoId) {
 
 /* motivo: 'pausa' | 'tempo_tecnico' | 'fim_periodo' */
 async function pausarPartida(jogoId, motivo, time) {
+  await _horaPronta();
   motivo = motivo || 'pausa';
   if (motivo === 'fim_periodo') return encerrarPeriodo(jogoId);
   var jogo = _jogo(jogoId);
@@ -872,6 +881,7 @@ async function pausarPartida(jogoId, motivo, time) {
 }
 
 async function encerrarPeriodo(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo) return false;
   if (getRegraJogo(jogo).tipo === 'sets') return encerrarSet(jogoId);
@@ -889,6 +899,7 @@ async function encerrarPeriodo(jogoId) {
 
 /* Começa o próximo tempo/quarto/set (cronômetro do período recomeça do zero) */
 async function iniciarProximoPeriodo(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status === 'FINALIZADO') return false;
   var regra = getRegraJogo(jogo);
@@ -907,6 +918,7 @@ async function iniciarProximoPeriodo(jogoId) {
 
 /* Corrige um "fim de período" marcado sem querer */
 async function desfazerFimPeriodo(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status !== 'PAUSADO' || jogo.pausa !== 'fim_periodo') return false;
   if (getRegraJogo(jogo).tipo === 'sets') return reabrirSet(jogoId);
@@ -918,6 +930,7 @@ async function desfazerFimPeriodo(jogoId) {
 }
 
 async function finalizarPartida(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status === 'FINALIZADO') return false;
   var regra = getRegraJogo(jogo);
@@ -957,6 +970,7 @@ async function reabrirPartida(jogoId) {
 
 /* Ponto/gol/cesta. Em sets, conta o ponto do set atual (sem poluir o lance a lance) */
 async function registrarPonto(jogoId, time, valor) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || (time !== 'A' && time !== 'B')) return false;
   if (jogo.status === 'EM BREVE' || jogo.status === 'FINALIZADO') return false;
@@ -1003,6 +1017,7 @@ async function desfazerPonto(jogoId, time) {
 
 /* Lance sem pontuação: cartões, faltas, anotações */
 async function registrarLance(jogoId, tipo, time, descricao) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo) return false;
   var info = LANCES[tipo];
@@ -1013,6 +1028,7 @@ async function registrarLance(jogoId, tipo, time, descricao) {
 
 /* Fecha o set atual: grava a parcial e recalcula o placar de sets */
 async function encerrarSet(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.status === 'FINALIZADO' || jogo.status === 'EM BREVE') return false;
   if (getRegraJogo(jogo).tipo !== 'sets') return false;
@@ -1036,6 +1052,7 @@ async function encerrarSet(jogoId) {
 
 /* Desfaz o último set encerrado: devolve a parcial para o placar do set */
 async function reabrirSet(jogoId) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo || jogo.parciais.length === 0 || jogo.status === 'FINALIZADO') return false;
   var ultimo = jogo.parciais[jogo.parciais.length - 1];
@@ -1094,6 +1111,7 @@ async function removerEvento(jogoId, eventoId) {
 
 /* ---- Compatibilidade com a API anterior do painel ---- */
 async function adicionarEvento(jogoId, tipo, time, descricao, minuto) {
+  await _horaPronta();
   var jogo = _jogo(jogoId);
   if (!jogo) return false;
   var pontua = (tipo === 'gol' || tipo === 'ponto') && (time === 'A' || time === 'B');
@@ -1139,6 +1157,7 @@ async function atualizarResultado(id, placarA, placarB, status) {
 }
 
 async function alterarStatusJogo(id, status) {
+  await _horaPronta();
   var jogo = _jogo(id);
   if (!jogo) return false;
   var row = Object.assign({ status: status }, _camposTimerParaStatus(jogo, status));
@@ -1233,6 +1252,7 @@ function _validarParciais(parciais) {
 }
 
 async function criarJogo(dados) {
+  await _horaPronta();
   var mod = _db.modalidades.find(function (m) { return m.nome === dados.modalidade && m.genero === dados.genero; });
   var status = dados.status || 'EM BREVE';
   var row = {

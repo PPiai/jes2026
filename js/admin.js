@@ -66,6 +66,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     setInterval(atualizarRelogios, 1000);
     avisarRelogioDoAparelho();
+    atualizarTooltipHora();
+    setInterval(atualizarTooltipHora, 15000);
   });
 
   document.getElementById('btn-sair').addEventListener('click', async function () {
@@ -1820,4 +1822,13 @@ function avisarRelogioDoAparelho() {
   }
   window.addEventListener('jes2026-hora', checar);
   checar();
+}
+
+/* Passe o mouse na pílula "Sincronizado" para ver a hora oficial que o painel está usando */
+function atualizarTooltipHora() {
+  var pill = document.getElementById('sync-pill');
+  if (!pill || !window.JESHora) return;
+  var e = window.JESHora.estado();
+  var nomes = { confirmada: 'confirmada por 2 fontes', api: 'serviço público de hora', servidor: 'servidor do site', cache: 'última sincronização', dispositivo: 'relógio do aparelho (sem sincronização)' };
+  pill.title = 'Horário de Brasília: ' + window.JESHora.formatar(window.JESHora.agora(), { comSegundos: true }) + ' · fonte: ' + (nomes[e.fonte] || e.fonte);
 }

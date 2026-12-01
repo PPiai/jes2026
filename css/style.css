@@ -2439,11 +2439,12 @@ input[type="number"] {
 
 .live-chips {
   display: flex;
-  gap: 10px;
+  gap: 14px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  padding: 4px 2px 12px;
-  margin-bottom: 6px;
+  /* folga para o anel do chip selecionado (3px + 7px de halo) e a setinha não serem cortados pelo overflow */
+  padding: 12px 12px 24px;
+  margin: -8px -12px 0;
   scrollbar-width: thin;
 }
 
@@ -2468,16 +2469,42 @@ input[type="number"] {
   border-color: var(--acento-borda);
 }
 
+.live-chip {
+  position: relative;
+}
+
+/* Jogo selecionado: anel grosso + "setinha" apontando para o placar expandido logo abaixo */
 .live-chip.is-selecionado {
-  border-color: var(--acento);
-  box-shadow: 0 0 0 3px var(--acento-suave), var(--sombra-2);
+  --sel: var(--acento);
+  border-color: var(--sel);
+  box-shadow: 0 0 0 3px var(--sel), 0 0 0 7px var(--acento-suave), var(--sombra-2);
+  transform: translateY(-2px);
+}
+
+.live-chip.is-selecionado::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  width: 0;
+  height: 0;
+  margin-left: -11px;
+  border-left: 11px solid transparent;
+  border-right: 11px solid transparent;
+  border-top: 10px solid var(--sel);
+}
+
+[data-turno="fund"] .live-chip.is-selecionado {
+  --sel: #0A0A0A;
+  box-shadow: 0 0 0 3px #0A0A0A, 0 0 0 7px #FFFFFF, var(--sombra-2);
 }
 
 .live-chip__topo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   min-width: 0;
 }
 
