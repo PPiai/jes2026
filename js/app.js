@@ -144,10 +144,8 @@ var _PROCESSADORES = {
     });
   },
   config: function (snap) {
-    _db.valoresConfig = {};
-    snap.docs.forEach(function (d) {
-      if (d.id === 'valores_olimpicos') _db.valoresConfig = _mapValoresConfig(d.data());
-    });
+    /* Escuta só o doc config/valores_olimpicos: a coleção inteira é negada ao público pelas regras */
+    _db.valoresConfig = snap.exists() ? _mapValoresConfig(snap.data()) : {};
     _valoresCarregados.config = true;
     _garantirHistoricoPublico();
   },
@@ -212,9 +210,11 @@ function _marcarCarregada(nome) {
 }
 
 function _escutar(db, nome, recentes) {
-  var alvo = recentes
-    ? query(collection(db, nome), where('timestamp', '>=', _agora()))
-    : collection(db, nome);
+  var alvo = nome === 'config'
+    ? doc(db, 'config', 'valores_olimpicos')
+    : recentes
+      ? query(collection(db, nome), where('timestamp', '>=', _agora()))
+      : collection(db, nome);
   /* Só "jogos" acompanha metadados: é ele que diz se estamos em sincronia com o servidor */
   var opcoes = { includeMetadataChanges: nome === 'jogos' };
   onSnapshot(alvo, opcoes, function (snap) {
