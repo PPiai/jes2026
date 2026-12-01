@@ -19,6 +19,9 @@ Faça tudo **fora do horário de jogos**: entre o começo e o fim, o site antigo
   da categoria dele; o administrador (master) mexe em tudo.
 - Depois de 5 senhas erradas para um mesmo e-mail (ou 20 de um mesmo endereço de internet) em 15
   minutos, o login fica bloqueado por 15 minutos.
+- As senhas antigas são **invalidadas** na migração: ninguém entra com elas. O administrador recebe uma
+  senha nova pelo terminal e define senhas provisórias para os demais.
+- Quem está com senha provisória (ainda não trocou) **não grava nada** no site até trocar a senha.
 
 ## Você vai precisar de
 
@@ -84,8 +87,15 @@ Na Vercel: seu projeto → **Settings** → **Environment Variables**. Crie, mar
 ## Passo 5 — A ordem certa da troca (no mesmo momento, sem pausa)
 
 As regras novas fecham o banco. Se elas forem publicadas antes do código novo, o site antigo quebra.
-Se a migração rodar antes do código novo, ninguém consegue entrar no site antigo. Por isso faça os três
+Se a migração rodar antes do código novo, ninguém consegue entrar no site antigo. Por isso faça os
 passos abaixo **em sequência, na mesma sessão**:
+
+**Fluxo recomendado, em resumo:**
+1. Publicar o código novo (5.1).
+2. Migrar **invalidando** as senhas antigas (5.2).
+3. Criar ou reativar o seu administrador com `criar-master.mjs` (5.2).
+4. Publicar as regras (5.3).
+5. Entrar como administrador e definir uma **senha provisória** para cada pessoa pelo painel (passo 6).
 
 ### 5.1 — Publicar o código novo (front + `api/`) com as variáveis
 
@@ -95,7 +105,7 @@ passos abaixo **em sequência, na mesma sessão**:
 3. Teste rápido: abra `https://SEU-SITE/api/login` no navegador. Deve aparecer
    `{"erro":"metodo_nao_permitido",...}`. Isso mostra que a função está no ar.
 
-### 5.2 — Migrar as senhas
+### 5.2 — Migrar (invalidar as senhas antigas) e criar o administrador
 
 No seu computador, na pasta do projeto:
 
@@ -114,6 +124,7 @@ No seu computador, na pasta do projeto:
      export FIREBASE_SERVICE_ACCOUNT_FILE=~/chaves/jes2026-conta.json
      read -s PASSWORD_PEPPER && export PASSWORD_PEPPER   # cole o pepper e tecle Enter (não aparece)
      ```
+   (A migração em si não usa o pepper; o `criar-master.mjs` do item 5 usa.)
 3. **Simule** primeiro (não grava nada):
    ```bash
    node scripts/migrar-senhas.mjs
@@ -125,15 +136,30 @@ No seu computador, na pasta do projeto:
    ```bash
    node scripts/migrar-senhas.mjs --aplicar
    ```
-   O script cria cada pessoa no Authentication (com o mesmo id do documento), grava o hash, marca
-   `trocar_senha` e **apaga o campo `senha`**. Pode rodar de novo sem problema: quem já foi migrado não
-   é refeito.
-5. Se o resumo avisar que **não há nenhum administrador**, crie um:
+   Para cada usuário, o script:
+   - cria a pessoa no Authentication (com o mesmo id do documento);
+   - deixa o e-mail em minúsculas e põe a categoria `ambas` em quem não tinha;
+   - **apaga o campo `senha` sem guardar nada no lugar** e marca `trocar_senha`.
+
+   A partir daí **ninguém entra com a senha antiga**: sem senha cadastrada, o login é recusado até o
+   administrador definir uma provisória. Pode rodar de novo sem problema, porque quem já foi migrado
+   não é refeito.
+5. **Crie (ou reative) o seu administrador** com uma senha nova:
    ```bash
    node scripts/criar-master.mjs --email seu-email@escola.com --nome "Seu Nome"
    ```
-   O script pede a senha no terminal sem mostrar o que você digita (mínimo 10 caracteres). **Nunca**
-   coloque a senha na linha de comando.
+   - Se o e-mail já existia em `usuarios` (a migração acabou de invalidar a senha dele), o script
+     **reativa esse mesmo usuário** como administrador, com a senha nova. Se o e-mail não existia, cria
+     um administrador novo.
+   - O script pede a senha no terminal sem mostrar o que você digita (mínimo 10 caracteres). **Nunca**
+     coloque a senha na linha de comando.
+   - Essa senha já é definitiva (não pede troca), porque só você a conhece.
+
+> **Opção não recomendada: `--reaproveitar-senhas-antigas`.** Com essa opção, a migração guarda o hash
+> da senha antiga e obriga a troca no primeiro login. Só que as senhas antigas são públicas, então
+> qualquer pessoa que as conheça pode entrar antes do dono e escolher a senha nova no lugar dele. O
+> script mostra um aviso quando essa opção é usada. Use apenas se não houver como entregar senhas
+> provisórias e o risco for aceito conscientemente.
 
 ### 5.3 — Publicar as regras do Firestore
 
@@ -147,15 +173,16 @@ npx firebase-tools deploy --only firestore:rules --project jes-2026-906cf
 O primeiro comando abre o navegador para você entrar com a conta Google dona do projeto. O segundo
 publica o arquivo `firestore.rules`. Deve terminar com **Deploy complete!**.
 
-## Passo 6 — Primeiro login de cada pessoa
+## Passo 6 — Senhas provisórias e primeiro login de cada pessoa
 
-1. Cada pessoa entra com o e-mail e a **senha antiga**.
-2. O site pede uma **senha nova** (mínimo 10 caracteres) antes de liberar o painel.
-3. Recomendado: como as senhas antigas vazaram, alguém de fora poderia entrar primeiro e escolher a
-   senha nova no lugar da pessoa. Para fechar essa brecha, depois da migração o administrador pode
-   **definir uma senha provisória nova para cada usuário** pelo painel (cadastro de usuários) e entregar
-   pessoalmente. A pessoa troca essa provisória no primeiro login.
-4. Quem errar a senha 5 vezes espera 15 minutos.
+1. Entre no site com o administrador do passo 5.2.
+2. No painel, em **cadastro de usuários**, defina uma **senha provisória** (mínimo 10 caracteres) para
+   cada pessoa. Isso marca automaticamente que ela precisa trocar a senha.
+3. Entregue cada senha provisória **pessoalmente** (ou por um canal privado), nunca num grupo.
+4. No primeiro login com a provisória, o site pede uma **senha nova** antes de liberar o painel.
+   Enquanto a pessoa não troca, ela **não consegue gravar nada** (nem placar, nem cadastro), e as
+   funções de administrador respondem `troca_pendente`.
+5. Quem errar a senha 5 vezes espera 15 minutos.
 
 ## Passo 7 — Como testar
 
@@ -174,6 +201,36 @@ Troque `SEU-SITE` pelo endereço do site.
 - **Mesário**: entre como mesário de uma categoria e confirme que só consegue marcar pontos nos jogos
   dessa categoria.
 - **Administrador**: crie um usuário de teste, entre com ele, troque a senha, depois apague o usuário.
+- **Senha provisória**: entre com um usuário que acabou de receber senha provisória e tente marcar um
+  ponto antes de trocar a senha. Deve ser recusado. Depois de trocar, deve funcionar.
+
+### Testes automáticos (no seu computador, sem tocar no banco de produção)
+
+- **Testes do servidor** (rápidos, não precisam de nada além do Node):
+  ```bash
+  npm install
+  npm test
+  ```
+  Deve terminar com `fail 0`. A parte "regras do Firestore" aparece como pulada (`﹣`): ela só roda
+  com o emulador, como explicado abaixo.
+
+- **Teste das regras do Firestore no emulador** (recomendado **antes** de publicar as regras no 5.3).
+  O emulador é um Firestore falso que roda no seu computador; nada é enviado ao projeto real.
+  1. Instale o **Java 11 ou mais novo** (por exemplo o [Temurin](https://adoptium.net/)). Confira com
+     `java -version`.
+  2. Na pasta do projeto, instale as bibliotecas de teste sem alterar o `package.json`:
+     ```bash
+     npm install --no-save @firebase/rules-unit-testing firebase
+     ```
+  3. Rode o teste dentro do emulador (na primeira vez ele baixa o emulador, o que leva alguns minutos):
+     ```bash
+     npx firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/"
+     ```
+     O projeto `demo-jes2026` é fictício (o prefixo `demo-` garante que nada fala com a nuvem) e não
+     precisa de login.
+  4. O resultado esperado é `fail 0`. Se aparecer `skipped`, o emulador não subiu ou as bibliotecas
+     do item 2 não foram instaladas. Se algum teste falhar, **não publique as regras**: a mensagem
+     mostra qual permissão ficou diferente do esperado.
 
 ## Opcional — limpeza automática das tentativas de login
 
@@ -195,7 +252,9 @@ sobram documentos pequenos antigos.
 | Sintoma | Causa provável |
 |---|---|
 | `/api/login` responde 500 `configuracao` | Variável faltando ou com valor errado na Vercel; confira os logs da função na Vercel (aba **Logs**). Depois de mudar variável, faça Redeploy. |
-| Todo mundo recebe `credenciais` depois da troca | Migração não rodou, ou o pepper do computador é diferente do da Vercel, ou `PASSWORD_PEPPER_VERSAO` mudou. |
+| Todo mundo recebe `credenciais` depois da troca | Esperado para quem ainda não recebeu senha provisória (a migração invalidou as antigas). Se acontece com o administrador criado no 5.2: o pepper do computador é diferente do da Vercel, ou `PASSWORD_PEPPER_VERSAO` mudou. |
+| Painel responde `troca_pendente` ou o site não grava | A pessoa ainda está com senha provisória: ela precisa trocar a senha primeiro. |
+| `criar-master.mjs` diz "ainda tem a senha antiga" | A migração não foi aplicada: rode `node scripts/migrar-senhas.mjs --aplicar` antes. |
 | Site mostra "permissão negada" | Regras novas publicadas com o site antigo ainda no ar: publique o código novo (5.1). |
 | Script de migração diz "e-mail já pertence a outro usuário do Auth" | Já existe uma conta com esse e-mail no Authentication com outro id: apague-a em Authentication → Usuários e rode a migração de novo. |
 

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /* Cria um administrador (master) no Authentication e em `usuarios/{uid}`.
+   Se o e-mail já existe em `usuarios` com a senha INVALIDADA pela migração (sem senha_hash),
+   reativa esse mesmo usuário como master com a senha nova, mantendo o uid.
 
    Uso (na raiz do projeto):
      node scripts/criar-master.mjs --email voce@escola.com --nome "Seu Nome"
@@ -72,6 +74,29 @@ async function obterSenha() {
   return primeira;
 }
 
+/* Decide entre criar um master novo ou reativar um usuário invalidado. Função pura.
+   docs: [{ id, dados }] de `usuarios` com este e-mail; uidAuth: uid do Auth com este e-mail ou null.
+   → { acao: 'criar' } | { acao: 'reativar', uid } (lança Error se não der) */
+export function decidirCriacaoMaster(docs, uidAuth) {
+  if (docs.length > 1) throw new Error('Há mais de um usuário com este e-mail em `usuarios`. Corrija no console antes.');
+  if (docs.length === 0) {
+    if (uidAuth) throw new Error('Já existe um usuário com este e-mail no Authentication, sem doc em `usuarios`. Apague-o em Authentication → Usuários e rode de novo.');
+    return { acao: 'criar' };
+  }
+  var doc = docs[0];
+  var dados = doc.dados || {};
+  if (Object.prototype.hasOwnProperty.call(dados, 'senha')) {
+    throw new Error('Este usuário ainda tem a senha antiga. Rode antes: node scripts/migrar-senhas.mjs --aplicar');
+  }
+  if (dados.senha_hash) {
+    throw new Error('Este usuário já tem senha. Para trocá-la, use o painel com outro administrador.');
+  }
+  if (uidAuth && uidAuth !== doc.id) {
+    throw new Error('O e-mail pertence a outro usuário do Authentication (uid ' + uidAuth + ').');
+  }
+  return { acao: 'reativar', uid: doc.id };
+}
+
 async function principal() {
   var args = lerArgumentos(process.argv.slice(2));
   var email = normalizarEmail(args.email);
@@ -82,20 +107,38 @@ async function principal() {
   var fb = conectar(process.env);
   console.log('Projeto: ' + fb.projeto);
 
-  var repetido = await fb.db.collection('usuarios').where('email', '==', email).limit(1).get();
-  if (!repetido.empty) throw new Error('Já existe um usuário com este e-mail em `usuarios`.');
+  var mesmos = await fb.db.collection('usuarios').where('email', '==', email).limit(2).get();
+  var uidAuth = null;
   try {
-    await fb.auth.getUserByEmail(email);
-    throw new Error('Já existe um usuário com este e-mail no Authentication.');
+    uidAuth = (await fb.auth.getUserByEmail(email)).uid;
   } catch (err) {
     if (codigoAuth(err) !== 'auth/user-not-found') throw err;
   }
+  var decisao = decidirCriacaoMaster(mesmos.docs.map(function (d) { return { id: d.id, dados: d.data() }; }), uidAuth);
+  if (decisao.acao === 'reativar') console.log('Usuário invalidado encontrado (uid ' + decisao.uid + '): será reativado como administrador.');
 
   var senha = await obterSenha();
   if (senha.length < SENHA_MINIMA || senha.length > SENHA_MAXIMA) {
     throw new Error('A senha precisa ter de ' + SENHA_MINIMA + ' a ' + SENHA_MAXIMA + ' caracteres.');
   }
   var senhaHash = await gerarHash(senha, segredos.pepper);
+
+  if (decisao.acao === 'reativar') {
+    if (!uidAuth) await fb.auth.createUser({ uid: decisao.uid, email: email, displayName: nome });
+    var reativacao = {
+      role: 'master',
+      categoria: 'ambas',
+      senha_hash: senhaHash,
+      pepper_versao: segredos.versaoPepper,
+      trocar_senha: false,
+      atualizado_em: fb.FieldValue.serverTimestamp()
+    };
+    if (args.nome) reativacao.nome = nome;
+    await fb.db.collection('usuarios').doc(decisao.uid).update(reativacao);
+    await fb.auth.revokeRefreshTokens(decisao.uid);
+    console.log('Administrador reativado: ' + email + ' (uid ' + decisao.uid + ').');
+    return;
+  }
 
   var registro = await fb.auth.createUser({ email: email, displayName: nome });
   try {

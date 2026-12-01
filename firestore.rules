@@ -20,11 +20,15 @@ service cloud.firestore {
     function perfil() {
       return get(caminhoPerfil()).data;
     }
+    // Enquanto trocar_senha for true, a pessoa não grava nada (só pode trocar a senha pela API)
+    function senhaEmDia() {
+      return perfil().get('trocar_senha', false) == false;
+    }
     function ehMaster() {
-      return temPerfil() && perfil().get('role', '') == 'master';
+      return temPerfil() && perfil().get('role', '') == 'master' && senhaEmDia();
     }
     function ehMesario() {
-      return temPerfil() && perfil().get('role', '') == 'mesario';
+      return temPerfil() && perfil().get('role', '') == 'mesario' && senhaEmDia();
     }
     // Usuário sem categoria não tem acesso de mesário (a migração preenche 'ambas')
     function atendeCategoria(cat) {

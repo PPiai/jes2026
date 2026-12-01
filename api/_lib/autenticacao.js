@@ -35,6 +35,10 @@ export async function autenticar(req, deps) {
 
 export async function exigirMaster(req, deps) {
   var sessao = await autenticar(req, deps);
+  /* Quem ainda não trocou a senha provisória só pode usar /api/senha */
+  if (sessao.usuario.trocar_senha === true) {
+    throw new HttpErro(403, 'troca_pendente', 'Troque sua senha antes de continuar.');
+  }
   if (sessao.usuario.role !== 'master') {
     throw new HttpErro(403, 'proibido', 'Só administradores podem fazer isso.');
   }
