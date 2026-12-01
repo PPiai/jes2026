@@ -43,3 +43,10 @@ Respostas JSON; erro = `{ "erro": "<codigo>", "mensagem": "<texto pt-BR>" }`. Ro
 
 ### Migração
 `scripts/migrar-senhas.mjs` (roda local com a conta de serviço; `--dry-run` por padrão, `--aplicar` para gravar): para cada doc de `usuarios` com campo `senha`, grava `senha_hash` argon2id com pepper, `trocar_senha: true`, e-mail minúsculo e apaga `senha`. Todas as senhas atuais vazaram, por isso todo mundo troca no primeiro login. Nunca imprime senhas.
+
+### Ajustes feitos na implementação (01/12/2026)
+- Enquanto `trocar_senha` for `true`, as regras negam qualquer gravação e `/api/usuarios` responde `403 troca_pendente`; só `/api/senha` fica liberado.
+- A migração **invalida** as senhas antigas por padrão (todas vazaram): apaga `senha`, não gera hash. O novo master é criado com `scripts/criar-master.mjs` e define senhas provisórias para os demais pelo painel. `--reaproveitar-senhas-antigas` existe só como exceção.
+- Usuários migrados mantêm o id do doc como uid do Firebase Auth.
+- O site escuta só o doc `config/valores_olimpicos` (a coleção `config` inteira é negada ao público).
+- Erros extras da API: `entrada_invalida`, `corpo_grande`, `nao_autenticado`, `proibido`, `nao_encontrado`, `metodo_nao_permitido`, `proprio_usuario`, `troca_pendente`, `configuracao`, `interno`.

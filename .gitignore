@@ -11,3 +11,4 @@ node_modules/
 # Logs do emulador
 firestore-debug.log
 firebase-debug.log
+.claude/
