@@ -201,6 +201,36 @@ Troque `SEU-SITE` pelo endereço do site.
 - **Mesário**: entre como mesário de uma categoria e confirme que só consegue marcar pontos nos jogos
   dessa categoria.
 - **Administrador**: crie um usuário de teste, entre com ele, troque a senha, depois apague o usuário.
+- **Senha provisória**: entre com um usuário que acabou de receber senha provisória e tente marcar um
+  ponto antes de trocar a senha. Deve ser recusado. Depois de trocar, deve funcionar.
+
+### Testes automáticos (no seu computador, sem tocar no banco de produção)
+
+- **Testes do servidor** (rápidos, não precisam de nada além do Node):
+  ```bash
+  npm install
+  npm test
+  ```
+  Deve terminar com `fail 0`. A parte "regras do Firestore" aparece como pulada (`﹣`): ela só roda
+  com o emulador, como explicado abaixo.
+
+- **Teste das regras do Firestore no emulador** (recomendado **antes** de publicar as regras no 5.3).
+  O emulador é um Firestore falso que roda no seu computador; nada é enviado ao projeto real.
+  1. Instale o **Java 11 ou mais novo** (por exemplo o [Temurin](https://adoptium.net/)). Confira com
+     `java -version`.
+  2. Na pasta do projeto, instale as bibliotecas de teste sem alterar o `package.json`:
+     ```bash
+     npm install --no-save @firebase/rules-unit-testing firebase
+     ```
+  3. Rode o teste dentro do emulador (na primeira vez ele baixa o emulador, o que leva alguns minutos):
+     ```bash
+     npx firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/"
+     ```
+     O projeto `demo-jes2026` é fictício (o prefixo `demo-` garante que nada fala com a nuvem) e não
+     precisa de login.
+  4. O resultado esperado é `fail 0`. Se aparecer `skipped`, o emulador não subiu ou as bibliotecas
+     do item 2 não foram instaladas. Se algum teste falhar, **não publique as regras**: a mensagem
+     mostra qual permissão ficou diferente do esperado.
 
 ## Opcional — limpeza automática das tentativas de login
 
