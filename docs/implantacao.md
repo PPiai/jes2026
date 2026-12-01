@@ -155,11 +155,27 @@ No seu computador, na pasta do projeto:
      coloque a senha na linha de comando.
    - Essa senha já é definitiva (não pede troca), porque só você a conhece.
 
-> **Opção não recomendada: `--reaproveitar-senhas-antigas`.** Com essa opção, a migração guarda o hash
-> da senha antiga e obriga a troca no primeiro login. Só que as senhas antigas são públicas, então
-> qualquer pessoa que as conheça pode entrar antes do dono e escolher a senha nova no lugar dele. O
-> script mostra um aviso quando essa opção é usada. Use apenas se não houver como entregar senhas
-> provisórias e o risco for aceito conscientemente.
+### 5.2 (alternativa) — Manter as senhas que cada um já usa
+
+Para um uso curto (o evento termina em poucos dias), dá para **manter as senhas atuais** e só tirá-las
+do texto puro: cada senha vira um hash argon2id com pepper e ninguém precisa trocar nada.
+
+No lugar dos itens 3 a 5 acima:
+
+```bash
+node scripts/migrar-senhas.mjs --manter-senhas --invalidar=organizador@jes2026.com
+node scripts/migrar-senhas.mjs --manter-senhas --invalidar=organizador@jes2026.com --aplicar
+```
+
+- O primeiro simula; o segundo grava. Aqui o pepper **é obrigatório** e tem que ser o mesmo da Vercel.
+- `--invalidar=organizador@jes2026.com`: a senha dessa conta estava no `db.json`, que é público no
+  GitHub; ela é invalidada mesmo assim (repita a opção para outras contas, se quiser).
+- Não precisa do `criar-master.mjs` nem do Passo 6, **desde que** o administrador continue com uma
+  conta válida (o script avisa no fim se nenhum administrador consegue entrar).
+- **Risco aceito:** quem já tiver copiado as senhas enquanto a coleção estava aberta continua
+  conseguindo entrar. Se desconfiar de alguém, troque a senha da conta pelo painel.
+
+> `--reaproveitar-senhas-antigas` faz o mesmo, mas obriga a troca no primeiro login.
 
 ### 5.3 — Publicar as regras do Firestore
 
