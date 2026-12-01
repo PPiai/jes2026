@@ -99,3 +99,12 @@ test('criar-master: recusa quem já tem senha, quem não foi migrado e conflitos
   assert.throws(() => decidirCriacaoMaster([], 'orfao'), /Authentication/);
   assert.throws(() => decidirCriacaoMaster([{ id: 'a', dados: {} }, { id: 'b', dados: {} }], null), /mais de um/);
 });
+
+test('--invalidar=<email> invalida só aquela conta, mesmo reaproveitando as outras', () => {
+  const plano = porId(planejarMigracao([
+    { id: 'c1', dados: { email: 'organizador@jes2026.com', senha: 'publica', role: 'master', categoria: 'ambas', nome: 'Org' } },
+    { id: 'c2', dados: { email: 'mesa@jes2026.com', senha: 'outra', role: 'mesario', categoria: 'manha', nome: 'Mesa' } }
+  ], { reaproveitar: true, invalidar: ['Organizador@JES2026.com'] }));
+  assert.equal(plano.c1.acao, 'invalidar');
+  assert.equal(plano.c2.acao, 'migrar');
+});

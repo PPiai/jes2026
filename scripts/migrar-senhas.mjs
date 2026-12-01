@@ -10,10 +10,14 @@
      node scripts/migrar-senhas.mjs                          → simula (não grava nada)
      node scripts/migrar-senhas.mjs --aplicar                → grava (invalida as senhas)
      node scripts/migrar-senhas.mjs --reaproveitar-senhas-antigas [--aplicar]
-         → NÃO recomendado: grava hash da senha antiga vazada + trocar_senha: true
+         → grava hash da senha antiga + trocar_senha: true (troca no 1º login)
+     node scripts/migrar-senhas.mjs --manter-senhas [--invalidar=<email> ...] [--aplicar]
+         → grava hash da senha antiga SEM troca obrigatória: cada um continua com a senha
+           que já usa. --invalidar=<email> invalida só aquela conta (ex.: a do db.json,
+           que ficou pública no GitHub).
 
    Variáveis: FIREBASE_SERVICE_ACCOUNT_FILE (ou FIREBASE_SERVICE_ACCOUNT em base64).
-   Só com --reaproveitar-senhas-antigas: PASSWORD_PEPPER (e PASSWORD_PEPPER_VERSAO, se houver).
+   Com --reaproveitar-senhas-antigas ou --manter-senhas: PASSWORD_PEPPER (e PASSWORD_PEPPER_VERSAO, se houver).
 
    Para cada doc de `usuarios`:
    - cria (se faltar) o usuário no Firebase Authentication com uid = id do doc;
@@ -26,13 +30,16 @@ import { normalizarEmail, ROLES, CATEGORIAS_USUARIO, UID_MAXIMO } from '../api/_
 import { conectar, lerSegredosSenha, codigoAuth } from './_comum.mjs';
 
 export const OPCAO_REAPROVEITAR = '--reaproveitar-senhas-antigas';
+export const OPCAO_MANTER = '--manter-senhas';
+export const PREFIXO_INVALIDAR = '--invalidar=';
 
 /* Decide o que fazer com cada doc. Função pura (testada em tests/scripts.test.mjs).
-   docs: [{ id, dados }], opcoes: { reaproveitar } → [{ id, email, acao, motivo?, campos? }]
+   docs: [{ id, dados }], opcoes: { reaproveitar, invalidar: [emails] } → [{ id, email, acao, motivo?, campos? }]
    acao: 'invalidar' | 'migrar' (só com reaproveitar) | 'limpar_senha' | 'ja_migrado'
          | 'ja_invalidado' | 'pular' */
 export function planejarMigracao(docs, opcoes) {
   var reaproveitar = Boolean(opcoes && opcoes.reaproveitar);
+  var invalidar = new Set(((opcoes && opcoes.invalidar) || []).map(normalizarEmail).filter(Boolean));
   var porEmail = new Map();
   docs.forEach(function (d) {
     var email = normalizarEmail(d.dados && d.dados.email);
@@ -68,6 +75,7 @@ export function planejarMigracao(docs, opcoes) {
       if (r.trocar_senha !== true) campos.trocar_senha = true;
       return Object.assign(item, { acao: 'ja_invalidado', campos: campos });
     }
+    if (invalidar.has(email)) return Object.assign(item, { acao: 'invalidar', campos: campos });
     return Object.assign(item, { acao: reaproveitar ? 'migrar' : 'invalidar', campos: campos });
   });
 }
@@ -97,6 +105,7 @@ async function garantirUsuarioAuth(auth, item, nome, aplicar) {
 const ROTULOS = {
   invalidar: 'senha antiga INVALIDADA (login bloqueado até o master definir senha provisória)',
   migrar: 'senha antiga reaproveitada (hash) — troca obrigatória no 1º login',
+  manter: 'senha mantida (agora em hash argon2id) — sem troca obrigatória',
   limpar_senha: 'campo senha removido (já tinha hash)',
   ja_migrado: 'já migrado',
   ja_invalidado: 'já invalidado (aguardando senha provisória)'
@@ -112,25 +121,32 @@ function avisarReaproveitamento() {
 }
 
 async function principal() {
-  var permitidos = ['--aplicar', '--dry-run', OPCAO_REAPROVEITAR];
-  var desconhecidos = process.argv.slice(2).filter(function (a) { return permitidos.indexOf(a) === -1; });
+  var permitidos = ['--aplicar', '--dry-run', OPCAO_REAPROVEITAR, OPCAO_MANTER];
+  var desconhecidos = process.argv.slice(2).filter(function (a) {
+    return permitidos.indexOf(a) === -1 && a.indexOf(PREFIXO_INVALIDAR) !== 0;
+  });
   if (desconhecidos.length) {
     console.error('Argumento desconhecido: ' + desconhecidos[0] + '. Use --aplicar e, se for o caso, ' + OPCAO_REAPROVEITAR + '.');
     process.exit(2);
   }
   var aplicar = process.argv.includes('--aplicar');
-  var reaproveitar = process.argv.includes(OPCAO_REAPROVEITAR);
+  var manter = process.argv.includes(OPCAO_MANTER);
+  var reaproveitar = manter || process.argv.includes(OPCAO_REAPROVEITAR);
+  var listaInvalidar = process.argv.slice(2)
+    .filter(function (a) { return a.indexOf(PREFIXO_INVALIDAR) === 0; })
+    .map(function (a) { return a.slice(PREFIXO_INVALIDAR.length); });
 
-  if (reaproveitar) avisarReaproveitamento();
+  if (reaproveitar && !manter) avisarReaproveitamento();
   var segredos = reaproveitar ? lerSegredosSenha(process.env) : null;
   var fb = conectar(process.env);
   console.log('Projeto: ' + fb.projeto);
   console.log(aplicar ? 'Modo: APLICAR (grava no banco)' : 'Modo: simulação (nada é gravado; use --aplicar para gravar)');
-  console.log(reaproveitar ? 'Senhas antigas: REAPROVEITADAS (não recomendado)' : 'Senhas antigas: invalidadas');
+  console.log(manter ? 'Senhas antigas: MANTIDAS, sem troca obrigatória' : reaproveitar ? 'Senhas antigas: reaproveitadas, com troca no 1º login' : 'Senhas antigas: invalidadas');
+  if (listaInvalidar.length) console.log('Contas invalidadas à parte: ' + listaInvalidar.join(', '));
 
   var snap = await fb.db.collection('usuarios').get();
   var docs = snap.docs.map(function (d) { return { id: d.id, dados: d.data() }; });
-  var plano = planejarMigracao(docs, { reaproveitar: reaproveitar });
+  var plano = planejarMigracao(docs, { reaproveitar: reaproveitar, invalidar: listaInvalidar });
   var contagem = { invalidar: 0, migrar: 0, limpar_senha: 0, ja_migrado: 0, ja_invalidado: 0, pular: 0, erro: 0 };
   var mastersComSenha = 0;
 
@@ -151,7 +167,8 @@ async function principal() {
         atualizacao.senha_hash = await gerarHash(dados.senha, segredos.pepper);
         atualizacao.pepper_versao = segredos.versaoPepper;
       }
-      if (item.acao === 'migrar' || item.acao === 'invalidar') atualizacao.trocar_senha = true;
+      if (item.acao === 'invalidar' || (item.acao === 'migrar' && !manter)) atualizacao.trocar_senha = true;
+      if (item.acao === 'migrar' && manter) atualizacao.trocar_senha = false;
       if (item.acao === 'migrar' || item.acao === 'invalidar' || item.acao === 'limpar_senha') {
         atualizacao.senha = fb.FieldValue.delete();
       }
@@ -164,7 +181,8 @@ async function principal() {
       var entra = item.acao === 'migrar' || item.acao === 'limpar_senha' || item.acao === 'ja_migrado';
       if (dados.role === 'master' && entra) mastersComSenha++;
       var extras = Object.keys(item.campos).length ? ' · ajusta: ' + Object.keys(item.campos).join(', ') : '';
-      console.log(linha + ROTULOS[item.acao] + ' · ' + auth + extras);
+      var rotulo = item.acao === 'migrar' && manter ? ROTULOS.manter : ROTULOS[item.acao];
+      console.log(linha + rotulo + ' · ' + auth + extras);
     } catch (err) {
       contagem.erro++;
       console.log(linha + 'ERRO (' + (err && err.message ? err.message : String(err)) + ')');
@@ -178,7 +196,7 @@ async function principal() {
   if (!mastersComSenha) {
     console.log('Nenhum administrador consegue entrar agora. Próximo passo: node scripts/criar-master.mjs --email <e-mail> --nome "<nome>"');
   }
-  if (reaproveitar) avisarReaproveitamento();
+  if (reaproveitar && !manter) avisarReaproveitamento();
   if (!aplicar) console.log('Nada foi gravado. Confira a lista e rode de novo com --aplicar.');
   if (contagem.erro) process.exitCode = 1;
 }
