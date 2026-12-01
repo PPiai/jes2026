@@ -224,7 +224,7 @@ Troque `SEU-SITE` pelo endereço do site.
      ```
   3. Rode o teste dentro do emulador (na primeira vez ele baixa o emulador, o que leva alguns minutos):
      ```bash
-     npx firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/"
+     npx firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/firestore-regras.test.mjs"
      ```
      O projeto `demo-jes2026` é fictício (o prefixo `demo-` garante que nada fala com a nuvem) e não
      precisa de login.

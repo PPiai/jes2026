@@ -3,7 +3,7 @@
 
    Como rodar (na raiz do projeto, com Java 11+ instalado):
      npm install --no-save @firebase/rules-unit-testing firebase
-     npx firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/"
+     npx firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/firestore-regras.test.mjs"
 */
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';

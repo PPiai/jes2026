@@ -26,7 +26,7 @@ jobs:
       - name: Regras do Firestore no emulador
         run: |
           npm install --no-save @firebase/rules-unit-testing firebase
-          npx --yes firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/" | tee regras.log
+          npx --yes firebase-tools emulators:exec --only firestore --project demo-jes2026 "node --test tests/regras/firestore-regras.test.mjs" | tee regras.log
           # Falha se a suíte foi pulada (emulador não subiu) em vez de passar em silêncio
           grep -q "skipped 0" regras.log
           grep -q "fail 0" regras.log
